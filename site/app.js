@@ -451,7 +451,7 @@ function openAuth(m, why) {
 const authErr = e => {
   const m = String((e && e.message) || '');
   if (/Invalid login credentials/i.test(m)) return 'Wrong email or password.';
-  if (/Email not confirmed/i.test(m)) return 'Please confirm your email first: open the link we sent you, then sign in.';
+  if (/Email not confirmed/i.test(m)) return 'Please confirm your email first: open the link we sent you (check Spam too), then sign in.';
   if (/already registered|already exists/i.test(m)) return 'There’s already an account with this email. Sign in instead.';
   if (/Password should|at least 6/i.test(m)) return 'Use a password of at least 6 characters.';
   if (/rate limit|too many|429/i.test(m)) return 'Too many tries. Please wait a few minutes and try again.';
@@ -472,7 +472,7 @@ $('#af').addEventListener('submit', async e => {
       const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: SITE } });
       if (error) throw error;
       if (data.session) { $('#dAuth').close(); toast('Welcome to A83'); }
-      else { setAuthMode('in'); $('#a-ok').textContent = 'Almost done: we’ve sent a confirmation link to ' + email + '. Open it, then sign in here.'; }
+      else { setAuthMode('in'); $('#a-ok').textContent = 'Almost done: we’ve sent a confirmation link to ' + email + '. Open it, then sign in here. Can’t find it? Check your Spam folder.'; }
     } else {
       const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: SITE });
       if (error) throw error;
