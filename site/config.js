@@ -5,8 +5,8 @@
 // =====================================================================
 window.A83_CONFIG = {
   // Supabase → Project Settings → API (or "Connect"):
-  supabaseUrl: '',      // e.g. 'https://abcdefghijkl.supabase.co'
-  supabaseKey: '',      // the "anon public" or "publishable" key (safe to put on a website)
+  supabaseUrl: 'https://tvuklbaopkevfdhllone.supabase.co',
+  supabaseKey: 'sb_publishable_2zzniArwpSpfqMuz8Ufetg_TPZ2dT3J', // publishable key: safe to put on a website
 
   // How sellers pay you for Boost and Featured (Mobile Money):
   momoName: '',         // e.g. 'A83 Ventures'
