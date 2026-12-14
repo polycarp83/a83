@@ -1,0 +1,573 @@
+/* A83 marketplace — app logic.
+   Runs against Supabase when config.js has keys; otherwise runs a demo
+   with example ads kept in memory. Settings live in config.js. */
+{
+const CFG = window.A83_CONFIG || {};
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+};
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const SITE = location.origin + location.pathname;
+const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10));
+
+const HAS_KEYS = !!(CFG.supabaseUrl && CFG.supabaseKey);
+const LIVE = HAS_KEYS && !!(window.supabase && window.supabase.createClient);
+const sb = LIVE ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey) : null;
+const PRICES = { boost: +(CFG.prices && CFG.prices.boost) || 30, featured: +(CFG.prices && CFG.prices.featured) || 100 };
+const DAYS = +CFG.planDays || 7;
+
+const REGIONS = ['Greater Accra','Ashanti','Central','Eastern','Western','Western North','Volta','Oti','Northern','Savannah','North East','Upper East','Upper West','Bono','Bono East','Ahafo'];
+const CATS = [['fashion','Fashion','shoe'],['electronics','Electronics','phones'],['food','Food & drink','cake'],['home','Home & living','chair'],['beauty','Beauty','bottle'],['vehicles','Vehicles','car'],['property','Property','house'],['services','Services','camera'],['other','Other','box']].map(([id, name, art]) => ({ id, name, art }));
+const catOf = id => CATS.find(c => c.id === id) || CATS[CATS.length - 1];
+const PLANS = [
+  { id: 'free', name: 'Free listing', price: 0, per: '', cta: 'Post for free', pts: ['Listed in the latest ads', 'One photo and a full description', 'Buyers call or WhatsApp you directly'] },
+  { id: 'boost', name: 'Boost', price: PRICES.boost, per: 'a week', cta: 'Post and boost', pts: ['Shown above free ads in every search', 'Boosted badge on your ad', 'Everything in Free listing'] },
+  { id: 'featured', name: 'Featured', price: PRICES.featured, per: 'a week', cta: 'Post as featured', pts: ['A spot in the featured showcase at the top of the home page', 'Featured badge on your ad', 'Everything in Boost'] }
+];
+const PLAN_NAME = { free: 'Free listing', boost: 'Boost', featured: 'Featured' };
+const RANK = { featured: 0, boost: 1, free: 2 };
+const cedis = n => { const f = n % 1 ? 2 : 0; return 'GH₵ ' + Number(n).toLocaleString('en-GH', { minimumFractionDigits: f, maximumFractionDigits: f }); };
+const money = a => a.price ? cedis(a.price) : 'Price on request';
+const ago = t => { const m = Math.max(0, Math.round((Date.now() - t) / 6e4)); if (m < 1) return 'just now'; if (m < 60) return m + ' min ago'; const h = Math.round(m / 60); if (h < 24) return h + ' h ago'; const d = Math.round(h / 24); return d < 2 ? 'yesterday' : d + ' days ago'; };
+const day = t => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+const waDigits = p => { let d = String(p || '').replace(/\D/g, ''); if (/^0\d{9}$/.test(d)) d = '233' + d.slice(1); return d; };
+const ref = a => 'A83-' + a.id.replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase();
+
+/* ---------- Drawings used when an ad has no photo ---------- */
+const TONES = [{ bg: '#00a86b', c: '#ffd6e0' }, { bg: '#ffd6e0', c: '#00a86b' }, { bg: '#e9ece8', c: '#00a86b' }];
+const tone = id => { let h = 7; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return TONES[h % 3]; };
+const K = 'stroke="#111" stroke-width="3" stroke-linejoin="round"';
+const SH = (rx, cy) => `<ellipse cx="100" cy="${cy || 132}" rx="${rx}" ry="6" fill="#000" opacity=".18"/>`;
+const ART = {
+  shoe: c => `${SH(78,128)}<path d="M28 114c0-16 10-28 28-32l26-20c8-5 17-2 21 6l9 15c20 4 46 8 56 16 7 5 7 13 2 17H32c-3 0-4-1-4-2z" fill="${c}" ${K}/><path d="M26 114h146v6c0 3-2 5-5 5H31c-3 0-5-2-5-5z" fill="#fff" ${K}/><path d="M80 70l10 16M91 64l10 16M101 62l8 14" stroke="#111" stroke-width="3" stroke-linecap="round"/><path d="M44 98c12-4 22-4 34 2" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none" opacity=".75"/>`,
+  phones: c => `${SH(60)}<path d="M58 98V78a42 42 0 0 1 84 0v20" fill="none" stroke="#111" stroke-width="11" stroke-linecap="round"/><path d="M58 98V78a42 42 0 0 1 84 0v20" fill="none" stroke="${c}" stroke-width="4" stroke-linecap="round"/><rect x="42" y="84" width="30" height="44" rx="12" fill="${c}" ${K}/><rect x="128" y="84" width="30" height="44" rx="12" fill="${c}" ${K}/><rect x="66" y="90" width="10" height="32" rx="4" fill="#111"/><rect x="124" y="90" width="10" height="32" rx="4" fill="#111"/><path d="M51 94v22" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".7"/>`,
+  cake: c => `${SH(68)}<rect x="40" y="118" width="120" height="9" rx="4" fill="#fff" ${K}/><rect x="52" y="82" width="96" height="38" rx="6" fill="${c}" ${K}/><path d="M54 92q7 8 15 0t15 0 15 0 15 0 15 0 15 0" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/><rect x="68" y="56" width="64" height="28" rx="6" fill="#fff" ${K}/><rect x="97" y="38" width="6" height="18" rx="2" fill="#111"/><path d="M100 22c6 7 6 12 0 15-6-3-6-8 0-15z" fill="#ff7a1a" stroke="#111" stroke-width="2"/>`,
+  chair: c => `${SH(66)}<rect x="60" y="32" width="80" height="62" rx="16" fill="${c}" ${K}/><path d="M100 42v40" stroke="#111" stroke-width="2" opacity=".35"/><rect x="64" y="86" width="72" height="26" rx="8" fill="${c}" ${K}/><path d="M72 93h56" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".7"/><rect x="42" y="68" width="26" height="52" rx="12" fill="${c}" ${K}/><rect x="132" y="68" width="26" height="52" rx="12" fill="${c}" ${K}/><path d="M54 120l-4 11M146 120l4 11" stroke="#111" stroke-width="5" stroke-linecap="round"/>`,
+  bottle: c => `${SH(46)}<rect x="66" y="58" width="68" height="72" rx="14" fill="${c}" ${K}/><rect x="88" y="44" width="24" height="16" fill="#111"/><rect x="82" y="24" width="36" height="22" rx="5" fill="#fff" ${K}/><rect x="78" y="82" width="44" height="26" rx="3" fill="#fff" stroke="#111" stroke-width="2"/><path d="M86 92h28M90 99h20" stroke="#111" stroke-width="2"/><path d="M75 68v52" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".7"/>`,
+  car: c => `${SH(76,130)}<path d="M30 112v-16c0-6 4-10 10-11l18-3 16-18c4-4 9-6 15-6h34c6 0 11 3 15 7l15 17 15 4c5 1 8 5 8 10v16z" fill="${c}" ${K}/><path d="M66 82l12-14h22v14zM108 68h16l14 14h-30z" fill="#fff" ${K}/><path d="M40 98h12" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".75"/><path d="M164 94h8" stroke="#fff" stroke-width="5" stroke-linecap="round"/><circle cx="62" cy="114" r="15" fill="#111"/><circle cx="62" cy="114" r="6" fill="#d9d9d9"/><circle cx="142" cy="114" r="15" fill="#111"/><circle cx="142" cy="114" r="6" fill="#d9d9d9"/>`,
+  house: c => `${SH(70,132)}<rect x="126" y="38" width="14" height="28" fill="#111"/><rect x="50" y="74" width="100" height="56" fill="${c}" ${K}/><path d="M36 80l64-48 64 48z" fill="#fff" ${K}/><rect x="88" y="96" width="24" height="34" fill="#fff" ${K}/><rect x="60" y="88" width="20" height="18" fill="#fff" ${K}/><rect x="120" y="88" width="20" height="18" fill="#fff" ${K}/><circle cx="106" cy="114" r="2.5" fill="#111"/>`,
+  camera: c => `${SH(66,134)}<path d="M74 56l8-14h36l8 14z" fill="#111"/><rect x="38" y="54" width="124" height="74" rx="12" fill="${c}" ${K}/><circle cx="100" cy="92" r="28" fill="#111"/><circle cx="100" cy="92" r="18" fill="#2f3a36"/><circle cx="93" cy="85" r="6" fill="#fff" opacity=".75"/><rect x="134" y="62" width="18" height="9" rx="2" fill="#fff" stroke="#111" stroke-width="2"/>`,
+  box: c => `${SH(62,134)}<path d="M44 58l56-20 56 20v62l-56 14-56-14z" fill="${c}" ${K}/><path d="M44 58l56 16v60l-56-14z" fill="#000" opacity=".12"/><path d="M44 58l56 16 56-16M100 74v60" fill="none" ${K}/><path d="M72 48l56 18v18" fill="none" stroke="#fff" stroke-width="6" opacity=".75"/>`
+};
+const art = (cat, t) => `<svg viewBox="0 0 200 150" aria-hidden="true">${ART[catOf(cat).art](t.c)}</svg>`;
+
+/* ---------- Demo data (used only when the database isn't connected) ---------- */
+const DEMO_UID = 'demo-user';
+const demo = { rows: [] };
+const SAMPLE_ROWS = [
+  ['Handmade leather sneakers','fashion',450,'Greater Accra','Osu','featured','Stride Workshop','Stitched by hand from full-grain leather on a rubber sole. Sizes 38 to 46, made to order in about five days.',3],
+  ['Wireless noise-cancelling headphones','electronics',1200,'Greater Accra','Circle','boost','Volt Electronics','Over-ear, 30-hour battery, USB-C charging. Sealed in the box with a one-year shop warranty.',5],
+  ['Custom birthday cakes to order','food',350,'Greater Accra','East Legon','featured','Sugar & Crumb Bakery','Two-tier sponge cakes in any flavour, with your message piped on top. Order two days ahead; delivery in Accra.',8],
+  ['Toyota Corolla 2016, automatic','vehicles',145000,'Ashanti','Kumasi','boost','Private seller','Home-used, 82,000 km, full service history, new tyres. Registered and ready to drive.',12],
+  ['Velvet armchair, like new','home',2500,'Greater Accra','Tema','free','Private seller','Deep green velvet with wooden legs. Bought last year, no marks. Buyer collects.',20],
+  ['Pure shea body butter, 250 g','beauty',85,'Northern','Tamale','boost','Glow Naturals','Unrefined shea from Northern Region women’s cooperatives. Bulk prices for salons and shops.',26],
+  ['Event and portrait photography','services',1500,'Ashanti','Kumasi','featured','Frame Studio','Weddings, outdoorings and brand shoots. Half-day session with 50 edited photos delivered within a week.',30],
+  ['Chamber and hall for rent','property',1800,'Central','Cape Coast','free','Private seller','Self-contained, tiled, with water and prepaid meter. Two years’ advance, per month price shown.',40],
+  ['Kids’ ankara outfits, ages 4 to 10','fashion',180,'Ashanti','Kejetia','free','Little Threads','Bright cotton prints, sewn to order. Mix sizes for church, parties or gifts.',44],
+  ['Refurbished smartphone, 128 GB','electronics',2800,'Greater Accra','Circle','free','Phone Fix Hub','Fully tested, new battery, works on every network. Comes with a charger and a 3-month warranty.',52],
+  ['Hand-woven Bolga baskets','home',120,'Upper East','Bolgatanga','boost','Weave House','Woven straw baskets with leather handles, made in Bolgatanga. Good for market, laundry or plants.',96],
+  ['Barbering at home','services',80,'Greater Accra','Spintex','free','Fade Mobile','Haircut and beard trim at your door, evenings and weekends. Book a day ahead.',120]
+].map(([title, category, price, region, location, plan, seller_name, description, h], i) => ({
+  id: 's' + (i + 1), user_id: 'sample', title, category, price, region, location, description, seller_name, phone: '', email: '',
+  photo_path: '', plan, plan_until: null, requested_plan: null, hidden: false, created_at: new Date(Date.now() - h * 36e5).toISOString()
+}));
+
+/* ---------- Data access: Supabase when live, memory in demo ---------- */
+const newest = (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at);
+const api = {
+  async list() {
+    if (!LIVE) return demo.rows.filter(r => !r.hidden).sort(newest);
+    const { data, error } = await sb.from('ads').select('*').eq('hidden', false).order('created_at', { ascending: false }).limit(500);
+    if (error) throw error; return data;
+  },
+  async mine() {
+    if (!LIVE) return demo.rows.filter(r => r.user_id === DEMO_UID).sort(newest);
+    const { data, error } = await sb.from('ads').select('*').eq('user_id', S.user.id).order('created_at', { ascending: false });
+    if (error) throw error; return data;
+  },
+  async all() {
+    if (!LIVE) return demo.rows.slice().sort(newest);
+    const { data, error } = await sb.from('ads').select('*').order('created_at', { ascending: false }).limit(1000);
+    if (error) throw error; return data;
+  },
+  async one(id) {
+    if (!LIVE) return demo.rows.find(r => r.id === id) || null;
+    const { data, error } = await sb.from('ads').select('*').eq('id', id).maybeSingle();
+    if (error) throw error; return data;
+  },
+  async insert(row) {
+    if (!LIVE) {
+      const r = { ...row, id: 'd' + Date.now().toString(36), user_id: DEMO_UID, plan: 'free', plan_until: null, hidden: false, created_at: new Date().toISOString() };
+      demo.rows.push(r); return r;
+    }
+    const { data, error } = await sb.from('ads').insert(row).select().single();
+    if (error) throw error; return data;
+  },
+  async update(id, patch) {
+    if (!LIVE) { const r = demo.rows.find(x => x.id === id); if (!r) throw new Error('not found'); Object.assign(r, patch); return r; }
+    const { data, error } = await sb.from('ads').update(patch).eq('id', id).select().single();
+    if (error) throw error; return data;
+  },
+  async remove(id) {
+    if (!LIVE) { demo.rows = demo.rows.filter(x => x.id !== id); return; }
+    const { error } = await sb.from('ads').delete().eq('id', id);
+    if (error) throw error;
+  },
+  async upload(photo) {
+    if (!LIVE) return photo.dataUrl;
+    const path = S.user.id + '/' + uuid() + '.jpg';
+    const { error } = await sb.storage.from('ad-photos').upload(path, photo.blob, { contentType: 'image/jpeg', cacheControl: '31536000', upsert: false });
+    if (error) throw error; return path;
+  },
+  async unlink(path) {
+    if (!LIVE || !path) return;
+    try { await sb.storage.from('ad-photos').remove([path]); } catch (e) { console.warn(e); }
+  }
+};
+
+const photoUrl = p => {
+  if (!p) return '';
+  if (!LIVE) return /^data:image\/jpeg;base64,/.test(p) ? p : '';
+  const u = sb.storage.from('ad-photos').getPublicUrl(p).data.publicUrl;
+  return /^https:\/\//.test(u) ? u : '';
+};
+const fromRow = r => {
+  const until = r.plan_until ? Date.parse(r.plan_until) : 0;
+  const active = r.plan !== 'free' && RANK[r.plan] !== undefined && (!until || until > Date.now());
+  return {
+    id: String(r.id), uid: String(r.user_id || ''), title: String(r.title || ''), cat: catOf(r.category).id,
+    price: +r.price > 0 ? +r.price : 0, region: REGIONS.includes(r.region) ? r.region : '', loc: String(r.location || ''),
+    desc: String(r.description || ''), seller: String(r.seller_name || ''), phone: String(r.phone || ''), email: String(r.email || ''),
+    photoPath: String(r.photo_path || ''), photo: photoUrl(r.photo_path), plan: active ? r.plan : 'free', rawPlan: r.plan, until,
+    req: r.requested_plan === 'boost' || r.requested_plan === 'featured' ? r.requested_plan : '', hidden: !!r.hidden,
+    created: Date.parse(r.created_at) || 0, sample: r.user_id === 'sample'
+  };
+};
+const where = a => [a.loc, a.region].filter(Boolean).join(', ');
+
+/* ---------- State ---------- */
+const S = { ads: [], loading: true, error: '', q: '', cat: 'all', region: '', sort: 'promoted', user: null, admin: false, mine: [], admAds: [], admView: 'req' };
+let editing = null, fp = {}, cur = null, afterAuth = null, authMode = 'in';
+const myId = () => LIVE ? (S.user && S.user.id) : DEMO_UID;
+const findAd = id => [...S.ads, ...S.mine, ...S.admAds].find(x => x.id === id);
+
+/* ---------- Rendering ---------- */
+const picHTML = (a, cls) => { const t = tone(a.id); return `<div class="pic${cls ? ' ' + cls : ''}" style="background:${t.bg}">${a.photo ? `<img src="${esc(a.photo)}" alt="" loading="lazy">` : art(a.cat, t)}</div>`; };
+const tagHTML = a => a.plan === 'featured' ? '<span class="tag tf">Featured</span>' : a.plan === 'boost' ? '<span class="tag tb">Boosted</span>' : '';
+const tagsRow = a => tagHTML(a) ? `<div class="tags">${tagHTML(a)}</div>` : '';
+const card = a => `<article class="card">${picHTML(a)}<div class="body">${tagsRow(a)}<h3><button type="button" class="open" data-id="${esc(a.id)}">${esc(a.title)}</button></h3><div class="price">${esc(money(a))}</div><div class="meta">${esc(where(a) || catOf(a.cat).name)} · ${esc(ago(a.created))}</div></div></article>`;
+
+function filtered() {
+  const q = S.q.trim().toLowerCase();
+  const by = { promoted: (a, b) => RANK[a.plan] - RANK[b.plan] || b.created - a.created, newest: (a, b) => b.created - a.created, low: (a, b) => (a.price || 1e15) - (b.price || 1e15), high: (a, b) => b.price - a.price }[S.sort] || ((a, b) => b.created - a.created);
+  return S.ads.filter(a => (S.cat === 'all' || a.cat === S.cat) && (!S.region || a.region === S.region) &&
+    (!q || [a.title, a.desc, a.loc, a.region, a.seller, catOf(a.cat).name].join(' ').toLowerCase().includes(q))).sort(by);
+}
+
+function renderGrid() {
+  const g = $('#grid');
+  if (S.loading) { g.innerHTML = '<div class="empty"><p>Loading ads…</p></div>'; $('#count').textContent = ''; $('#chips').innerHTML = ''; return; }
+  if (S.error) { g.innerHTML = `<div class="empty"><p>${esc(S.error)}</p><button type="button" class="btn" id="retry">Try again</button></div>`; $('#count').textContent = ''; $('#chips').innerHTML = ''; return; }
+  if (!S.ads.length) {
+    g.innerHTML = '<div class="empty"><h3>No ads yet</h3><p>Be the first seller on A83. Posting is free.</p><button type="button" class="btn" data-post>Post the first ad</button></div>';
+    $('#count').textContent = ''; $('#chips').innerHTML = ''; return;
+  }
+  const list = filtered();
+  $('#count').textContent = list.length + (list.length === 1 ? ' ad' : ' ads') + (S.cat !== 'all' ? ' in ' + catOf(S.cat).name : '') + (S.region ? ' · ' + S.region : '') + (S.q.trim() ? ' matching “' + S.q.trim() + '”' : '');
+  g.innerHTML = list.length ? list.map(card).join('') : '<div class="empty"><p>No ads match these filters.</p><button type="button" class="btn ghost" id="clr">Clear filters</button></div>';
+  $('#chips').innerHTML = [{ id: 'all', name: 'All' }, ...CATS]
+    .map(c => ({ ...c, n: c.id === 'all' ? S.ads.length : S.ads.filter(a => a.cat === c.id).length }))
+    .filter(c => c.id === 'all' || c.n || S.cat === c.id)
+    .map(c => `<button type="button" data-cat="${c.id}" aria-pressed="${S.cat === c.id}">${esc(c.name)}<b>${c.n}</b></button>`).join('');
+}
+
+const rail = $('#rail');
+const fIdx = () => Math.round(rail.scrollLeft / Math.max(1, rail.clientWidth));
+const fPos = () => { const n = rail.querySelectorAll('.slide').length; $('#fpos').textContent = n > 1 ? Math.min(n, fIdx() + 1) + ' / ' + n : ''; $('#fprev').hidden = $('#fnext').hidden = n < 2; };
+const fGo = i => { const n = rail.children.length; if (!n) return; i = (i + n) % n; rail.scrollTo({ left: i * rail.clientWidth, behavior: reduce ? 'auto' : 'smooth' }); };
+function renderFeat() {
+  let f = S.ads.filter(a => a.plan === 'featured');
+  if (!f.length) f = S.ads.filter(a => a.plan === 'boost');
+  if (!f.length) f = S.ads.slice();
+  f = f.sort((a, b) => b.created - a.created).slice(0, 8);
+  rail.innerHTML = f.length
+    ? f.map(a => `<article class="slide">${picHTML(a)}<div class="body">${tagsRow(a)}<h3><button type="button" class="open" data-id="${esc(a.id)}">${esc(a.title)}</button></h3><div class="row sp"><span class="price">${esc(money(a))}</span><span class="meta">${esc(where(a))}</span></div></div></article>`).join('')
+    : `<div class="promo"><h3>${S.loading ? 'Loading…' : 'Your product could be here'}</h3>${S.loading ? '' : `<p>Featured ads sit at the top of A83’s home page for ${DAYS} days.</p><button type="button" class="btn" data-post data-plan="featured">Feature your ad</button>`}</div>`;
+  fPos();
+}
+const render = () => { renderGrid(); renderFeat(); };
+
+/* ---------- Loading ---------- */
+async function loadAds() {
+  if (!LIVE && HAS_KEYS) { S.loading = false; S.error = 'A83 couldn’t connect. Check your internet connection and reload the page.'; render(); return; }
+  S.error = '';
+  try { S.ads = (await api.list()).map(fromRow); }
+  catch (e) { console.error(e); S.error = 'Ads couldn’t load. Check your internet connection and try again.'; }
+  S.loading = false; render();
+}
+async function refreshMine() {
+  if (LIVE && !S.user) { S.mine = []; return; }
+  try { S.mine = (await api.mine()).map(fromRow); } catch (e) { console.error(e); }
+  renderMine();
+}
+async function refreshAdmin() {
+  if (!S.admin) return;
+  try { S.admAds = (await api.all()).map(fromRow); } catch (e) { console.error(e); toast('Couldn’t load the admin list.'); }
+  renderAdmin();
+}
+const refreshAll = () => Promise.all([loadAds(), refreshMine(), $('#dAdmin').open ? refreshAdmin() : null]);
+
+/* ---------- Ad details ---------- */
+function clearHash() { if (/^#ad-/.test(location.hash)) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} } }
+async function openAd(id, setHash = true) {
+  let a = findAd(id);
+  if (!a) { try { const r = await api.one(id); if (r) a = fromRow(r); } catch (e) { console.error(e); } }
+  if (!a) { clearHash(); toast('That ad isn’t available any more.'); return; }
+  cur = a;
+  const own = a.uid === myId(), link = SITE + '#ad-' + a.id, wa = waDigits(a.phone);
+  const contact = a.sample
+    ? '<p>This is an example listing, so there’s no real seller to contact.</p>'
+    : `<p class="big">${esc(a.phone)}</p><div class="acts">${wa.length >= 9 ? `<a class="btn" href="${esc('https://wa.me/' + wa + '?text=' + encodeURIComponent('Hi, I saw your ad “' + a.title + '” on A83: ' + link))}" target="_blank" rel="noopener">WhatsApp</a>` : ''}<a class="btn ghost" href="${esc('tel:' + a.phone.replace(/[^\d+]/g, ''))}">Call</a><button type="button" class="btn ghost" id="cp">Copy number</button></div>${a.email ? `<p>Email: <a href="${esc('mailto:' + a.email)}">${esc(a.email)}</a></p>` : ''}`;
+  $('#adBody').innerHTML = `<div class="dh"><div class="tags">${tagHTML(a)}<span class="tag">${esc(catOf(a.cat).name)}</span>${a.hidden ? '<span class="tag tw">Hidden</span>' : ''}</div><button type="button" class="x" data-close aria-label="Close">×</button></div>
+  <div class="adv">${picHTML(a)}<div class="info"><h2 id="adT">${esc(a.title)}</h2><div class="price">${esc(money(a))}</div><div class="meta">${esc([where(a), 'Posted ' + ago(a.created)].filter(Boolean).join(' · '))}</div>${a.desc ? `<p class="desc">${esc(a.desc)}</p>` : ''}
+  <div class="seller"><p><span class="meta">Sold by</span><br><b>${esc(a.seller || 'Seller')}</b></p>${contact}</div>
+  <p class="tip">Meet somewhere public and check the item before you pay. Never send Mobile Money for an item you haven’t seen.</p>
+  <div class="acts"><a class="btn ghost sm" href="${esc('https://wa.me/?text=' + encodeURIComponent(a.title + ' on A83: ' + link))}" target="_blank" rel="noopener">Share on WhatsApp</a><button type="button" class="btn ghost sm" id="cl">Copy link</button></div>
+  ${own ? `<div class="acts"><button type="button" class="btn ghost" data-act="edit" data-id="${esc(a.id)}">Edit ad</button><button type="button" class="btn ghost" data-act="del" data-id="${esc(a.id)}">Delete ad</button></div>` : ''}</div></div>`;
+  if (setHash) { try { history.replaceState(null, '', '#ad-' + a.id); } catch (e) {} }
+  if (!$('#dAd').open) $('#dAd').showModal();
+}
+function route() { const m = location.hash.match(/^#ad-([A-Za-z0-9-]{1,64})$/); if (m) openAd(m[1], false); }
+
+/* ---------- Post / edit form ---------- */
+const pf = $('#pf');
+const val = k => $('#f-' + k).value.trim();
+const readForm = () => ({ title: val('title'), cat: val('cat'), price: Math.max(0, parseFloat(val('price')) || 0), region: val('region'), loc: val('loc'), desc: val('desc'), seller: val('seller'), phone: val('phone'), email: val('email'), plan: (pf.querySelector('[name=plan]:checked') || {}).value || 'free' });
+const FIELDS = ['title', 'cat', 'price', 'region', 'loc', 'desc', 'seller', 'phone', 'email'];
+function setPhoto(o) {
+  fp = { preview: '', blob: null, dataUrl: '', keepPath: '', ...o };
+  const im = $('#f-prev'); im.hidden = !fp.preview;
+  if (fp.preview) im.src = fp.preview; else im.removeAttribute('src');
+  $('#f-rm').hidden = !fp.preview; $('#f-pick').textContent = fp.preview ? 'Change photo' : 'Choose photo';
+}
+function needAccount(then, why) {
+  if (!LIVE || S.user) { then(); return; }
+  afterAuth = then; openAuth('in', why);
+}
+function openPost(a, plan) {
+  editing = a || null;
+  pf.reset(); $('#f-err').textContent = '';
+  const d = a ? { title: a.title, cat: a.cat, price: a.price || '', region: a.region, loc: a.loc, desc: a.desc, seller: a.seller, phone: a.phone, email: a.email } : (LS.get('a83-draft', {}) || {});
+  for (const k of FIELDS) if (d[k] != null) $('#f-' + k).value = d[k];
+  if (!$('#f-region').value) $('#f-region').value = 'Greater Accra';
+  if (!$('#f-cat').value) $('#f-cat').value = CATS[0].id;
+  $('#f-planbox').hidden = !!a;
+  const r = $('#f-plan-' + (RANK[plan] !== undefined ? plan : 'free')); if (r) r.checked = true;
+  setPhoto(a && a.photo ? { preview: a.photo, keepPath: a.photoPath } : {});
+  $('#postT').textContent = a ? 'Edit your ad' : 'Post an ad';
+  $('#f-go').textContent = a ? 'Save changes' : 'Publish ad';
+  if (!$('#dPost').open) $('#dPost').showModal();
+}
+async function shrink(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
+    const k = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
+    const cv = document.createElement('canvas');
+    cv.width = Math.max(1, Math.round(img.naturalWidth * k)); cv.height = Math.max(1, Math.round(img.naturalHeight * k));
+    const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.drawImage(img, 0, 0, cv.width, cv.height);
+    let q = .82, blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', q));
+    while (blob && blob.size > 350000 && q > .4) { q -= .1; blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', q)); }
+    if (!blob) throw new Error('encode failed');
+    return { blob, dataUrl: cv.toDataURL('image/jpeg', q) };
+  } finally { URL.revokeObjectURL(url); }
+}
+const dbErr = e => {
+  const m = String((e && (e.message || e.error_description)) || '');
+  if (/10 ads a day/.test(m)) return 'You can post up to 10 ads a day. Please try again tomorrow.';
+  if (/JWT|not authenticated|row-level security|violates row/i.test(m)) return 'Please sign in again, then try once more.';
+  if (/check constraint/i.test(m)) return 'Some details aren’t valid. Check the title (3+ letters), your name and phone number.';
+  if (/Failed to fetch|NetworkError|network/i.test(m)) return 'No connection. Check your internet and try again.';
+  if (/Payload too large|exceeded the maximum/i.test(m)) return 'That photo is too large. Try another one.';
+  return 'That didn’t work. Please try again.';
+};
+
+pf.addEventListener('submit', async e => {
+  e.preventDefault();
+  const d = readForm(), was = editing;
+  if (d.title.length < 3 || d.seller.length < 2 || d.phone.replace(/\D/g, '').length < 7 || !d.region) { $('#f-err').textContent = 'Add a title, your name, a phone number and a region.'; return; }
+  const go = $('#f-go'); go.disabled = true; go.textContent = 'Saving…'; $('#f-err').textContent = '';
+  let newPath = '';
+  try {
+    if (fp.blob) newPath = await api.upload(fp);
+    const path = newPath || fp.keepPath || '';
+    const row = { title: d.title, category: d.cat, price: d.price || null, region: d.region, location: d.loc, description: d.desc, seller_name: d.seller, phone: d.phone, email: d.email, photo_path: path };
+    let saved;
+    if (was) {
+      saved = await api.update(was.id, row);
+      if (was.photoPath && was.photoPath !== path) api.unlink(was.photoPath);
+    } else {
+      if (d.plan !== 'free') row.requested_plan = d.plan;
+      saved = await api.insert(row);
+      LS.set('a83-draft', { seller: d.seller, phone: d.phone, email: d.email, region: d.region, loc: d.loc });
+    }
+    $('#dPost').close();
+    S.cat = 'all'; S.q = ''; $('#find').value = ''; $('#hq').value = '';
+    await refreshAll();
+    if (!was && d.plan !== 'free') openPay(fromRow(saved), d.plan);
+    else toast(was ? 'Changes saved' : 'Your ad is live');
+  } catch (err) {
+    console.error(err);
+    if (newPath) api.unlink(newPath);
+    $('#f-err').textContent = dbErr(err);
+  } finally { go.disabled = false; go.textContent = was ? 'Save changes' : 'Publish ad'; }
+});
+pf.addEventListener('input', e => {
+  if (editing || e.target.type === 'file' || e.target.type === 'radio') return;
+  const d = readForm(); delete d.plan; if (!d.price) d.price = ''; LS.set('a83-draft', d);
+});
+$('#f-pick').addEventListener('click', () => $('#f-photo').click());
+$('#f-rm').addEventListener('click', () => setPhoto({}));
+$('#f-photo').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { const p = await shrink(f); setPhoto({ preview: p.dataUrl, blob: p.blob, dataUrl: p.dataUrl }); $('#f-err').textContent = ''; }
+  catch (err) { $('#f-err').textContent = 'That photo couldn’t be read. Try a JPEG or PNG.'; }
+});
+
+/* ---------- Paying for Boost / Featured ---------- */
+function openPay(a, plan) {
+  const price = PRICES[plan], name = PLAN_NAME[plan];
+  const how = CFG.momoNumber
+    ? `<div class="paybox"><span>Send by Mobile Money</span><b>${esc(cedis(price))}</b><span>to ${esc(CFG.momoName || 'A83')}, ${esc(CFG.momoNumber)}</span><span>Reference: <b>${esc(ref(a))}</b></span></div><p>We’ll switch on ${esc(name)} for ${DAYS} days as soon as the payment arrives. You’ll see it under My ads.</p>`
+    : `<div class="paybox"><span>${esc(name)} for ${DAYS} days</span><b>${esc(cedis(price))}</b><span>Reference: <b>${esc(ref(a))}</b></span></div><p>A83 will contact you on ${esc(a.phone)} with payment details, and switch on ${esc(name)} once payment arrives.</p>`;
+  $('#payBody').innerHTML = `<div class="dh"><h2 id="payT">Switch on ${esc(name)}</h2><button type="button" class="x" data-close aria-label="Close">×</button></div><p>Your ad “${esc(a.title)}” is live now as a free listing.</p>${how}<button type="button" class="btn" data-close>Done</button>`;
+  $('#dPay').showModal();
+}
+
+/* ---------- My ads ---------- */
+function statusTags(a) {
+  const t = [];
+  if (a.hidden) t.push('<span class="tag tw">Hidden by A83</span>');
+  if (a.plan !== 'free') t.push(`<span class="tag ${a.plan === 'featured' ? 'tf' : 'tb'}">${PLAN_NAME[a.plan]}${a.until ? ' until ' + esc(day(a.until)) : ''}</span>`);
+  if (a.req) t.push(`<span class="tag">${PLAN_NAME[a.req]} requested</span>`);
+  if (!t.length) t.push('<span class="tag">Live · free</span>');
+  return `<div class="tags">${t.join('')}</div>`;
+}
+function renderMine() {
+  $('#m-who').textContent = LIVE ? (S.user ? 'Signed in as ' + S.user.email : '') : 'Demo account';
+  $('#m-admin').hidden = !S.admin;
+  $('#m-out').hidden = !LIVE;
+  $('#m-list').innerHTML = S.mine.length ? S.mine.map(a => `<div class="r">${picHTML(a, 'th')}<div><h3>${esc(a.title)}</h3><div class="meta">${esc(money(a))} · ${esc(ago(a.created))}</div>${statusTags(a)}</div><div class="acts">
+    <button type="button" class="btn ghost sm" data-act="view" data-id="${esc(a.id)}">View</button>
+    <button type="button" class="btn ghost sm" data-act="edit" data-id="${esc(a.id)}">Edit</button>
+    ${a.plan === 'free' && !a.req && !a.hidden ? `<button type="button" class="btn ghost sm" data-act="req-boost" data-id="${esc(a.id)}">Boost</button><button type="button" class="btn sm" data-act="req-featured" data-id="${esc(a.id)}">Feature</button>` : ''}
+    ${a.req ? `<button type="button" class="btn ghost sm" data-act="pay" data-id="${esc(a.id)}">How to pay</button>` : ''}
+    <button type="button" class="btn ghost sm" data-act="del" data-id="${esc(a.id)}">Delete</button></div></div>`).join('')
+    : '<div class="empty"><p>You haven’t posted any ads yet.</p><button type="button" class="btn" data-post>Post an ad</button></div>';
+}
+async function openMine() { renderMine(); if (!$('#dMine').open) $('#dMine').showModal(); await refreshMine(); }
+
+/* ---------- Admin ---------- */
+function renderAdmin() {
+  const q = $('#adm-q').value.trim().toLowerCase();
+  let list = S.admAds;
+  if (S.admView === 'req') list = list.filter(a => a.req);
+  if (q) list = list.filter(a => [a.title, a.seller, a.phone, a.region, a.loc].join(' ').toLowerCase().includes(q));
+  document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === S.admView)));
+  const nReq = S.admAds.filter(a => a.req).length;
+  document.querySelector('[data-view=req]').textContent = 'Plan requests (' + nReq + ')';
+  $('#adm-list').innerHTML = list.length ? list.map(a => `<div class="r">${picHTML(a, 'th')}<div><h3>${esc(a.title)}</h3><div class="meta">${esc(a.seller)} · ${esc(a.phone)} · ${esc(where(a))} · ${esc(ago(a.created))}</div>${statusTags(a)}${a.req ? `<p class="meta">Payment reference: <b>${esc(ref(a))}</b> · ${esc(cedis(PRICES[a.req]))}</p>` : ''}</div><div class="acts">
+    <button type="button" class="btn ghost sm" data-act="view" data-id="${esc(a.id)}">View</button>
+    <button type="button" class="btn sm" data-act="a-featured" data-id="${esc(a.id)}">Feature ${DAYS} days</button>
+    <button type="button" class="btn ghost sm" data-act="a-boost" data-id="${esc(a.id)}">Boost ${DAYS} days</button>
+    ${a.plan !== 'free' ? `<button type="button" class="btn ghost sm" data-act="a-end" data-id="${esc(a.id)}">End plan</button>` : ''}
+    ${a.req ? `<button type="button" class="btn ghost sm" data-act="a-decline" data-id="${esc(a.id)}">Clear request</button>` : ''}
+    <button type="button" class="btn ghost sm" data-act="a-hide" data-id="${esc(a.id)}">${a.hidden ? 'Unhide' : 'Hide'}</button>
+    <button type="button" class="btn ghost sm" data-act="del" data-id="${esc(a.id)}">Delete</button></div></div>`).join('')
+    : `<div class="empty"><p>${S.admView === 'req' ? 'No plan requests right now.' : 'No ads found.'}</p></div>`;
+}
+async function openAdmin() { renderAdmin(); if (!$('#dAdmin').open) $('#dAdmin').showModal(); await refreshAdmin(); }
+
+/* ---------- Accounts ---------- */
+function setAuthMode(m) {
+  authMode = m;
+  $('#authT').textContent = { in: 'Sign in', up: 'Create your account', reset: 'Reset your password' }[m];
+  $('#a-passbox').hidden = m === 'reset'; $('#a-pass').required = m !== 'reset';
+  $('#a-pass').autocomplete = m === 'up' ? 'new-password' : 'current-password';
+  $('#a-go').textContent = { in: 'Sign in', up: 'Create account', reset: 'Send reset link' }[m];
+  $('#a-toup').hidden = m === 'up'; $('#a-toin').hidden = m === 'in'; $('#a-toreset').hidden = m === 'reset';
+  $('#a-err').textContent = ''; $('#a-ok').textContent = '';
+}
+function openAuth(m, why) {
+  setAuthMode(m || 'in');
+  $('#a-why').hidden = !why; $('#a-why').textContent = why || '';
+  if (!$('#dAuth').open) $('#dAuth').showModal();
+}
+const authErr = e => {
+  const m = String((e && e.message) || '');
+  if (/Invalid login credentials/i.test(m)) return 'Wrong email or password.';
+  if (/Email not confirmed/i.test(m)) return 'Please confirm your email first: open the link we sent you, then sign in.';
+  if (/already registered|already exists/i.test(m)) return 'There’s already an account with this email. Sign in instead.';
+  if (/Password should|at least 6/i.test(m)) return 'Use a password of at least 6 characters.';
+  if (/rate limit|too many|429/i.test(m)) return 'Too many tries. Please wait a few minutes and try again.';
+  if (/Failed to fetch|network/i.test(m)) return 'No connection. Check your internet and try again.';
+  return m ? 'That didn’t work: ' + m : 'That didn’t work. Please try again.';
+};
+$('#af').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!LIVE) { $('#a-err').textContent = 'Accounts work once the database is connected (see README.md).'; return; }
+  const email = $('#a-email').value.trim(), password = $('#a-pass').value, go = $('#a-go');
+  $('#a-err').textContent = ''; $('#a-ok').textContent = ''; go.disabled = true;
+  try {
+    if (authMode === 'in') {
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+      $('#dAuth').close(); toast('Signed in');
+    } else if (authMode === 'up') {
+      const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: SITE } });
+      if (error) throw error;
+      if (data.session) { $('#dAuth').close(); toast('Welcome to A83'); }
+      else { setAuthMode('in'); $('#a-ok').textContent = 'Almost done: we’ve sent a confirmation link to ' + email + '. Open it, then sign in here.'; }
+    } else {
+      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: SITE });
+      if (error) throw error;
+      $('#a-ok').textContent = 'If there’s an account for that email, a reset link is on its way.';
+    }
+  } catch (err) { $('#a-err').textContent = authErr(err); }
+  finally { go.disabled = false; }
+});
+$('#npf').addEventListener('submit', async e => {
+  e.preventDefault();
+  const { error } = await sb.auth.updateUser({ password: $('#np').value });
+  if (error) { $('#np-err').textContent = authErr(error); return; }
+  $('#dPass').close(); toast('Password updated');
+});
+async function setUser(u) {
+  const changed = (u && u.id) !== (S.user && S.user.id);
+  S.user = u || null;
+  $('#acct').textContent = S.user ? 'My ads' : 'Sign in';
+  if (!changed) return;
+  S.admin = false; S.mine = []; $('#m-admin').hidden = true;
+  if (!S.user) { if ($('#dMine').open) $('#dMine').close(); if ($('#dAdmin').open) $('#dAdmin').close(); return; }
+  refreshMine();
+  try { const { data } = await sb.rpc('is_admin'); S.admin = data === true; } catch (e) { S.admin = false; }
+  $('#m-admin').hidden = !S.admin;
+  if (afterAuth) { const f = afterAuth; afterAuth = null; f(); }
+}
+
+/* ---------- Toast ---------- */
+let tt;
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('on');
+  clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 3500);
+}
+async function copy(text, done) {
+  try { await navigator.clipboard.writeText(text); toast(done); } catch (e) { toast('Couldn’t copy. Select it and copy instead.'); }
+}
+
+/* ---------- Actions on ads (owner and admin) ---------- */
+async function act(b) {
+  const a = findAd(b.dataset.id); if (!a) return;
+  const k = b.dataset.act;
+  if (k === 'view') { openAd(a.id); return; }
+  if (k === 'edit') { if ($('#dAd').open) $('#dAd').close(); openPost(a); return; }
+  if (k === 'pay') { openPay(a, a.req); return; }
+  if (k === 'del' && !b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tap again to delete'; return; }
+  b.disabled = true;
+  try {
+    if (k === 'del') {
+      await api.remove(a.id); api.unlink(a.photoPath);
+      if ($('#dAd').open && cur && cur.id === a.id) $('#dAd').close();
+      toast('Ad deleted');
+    } else if (k === 'req-boost' || k === 'req-featured') {
+      const plan = k.slice(4);
+      await api.update(a.id, { requested_plan: plan });
+      await refreshMine(); openPay(a, plan); return;
+    } else if (k === 'a-boost' || k === 'a-featured') {
+      const plan = k.slice(2), base = Math.max(Date.now(), a.plan === plan && a.until ? a.until : 0);
+      await api.update(a.id, { plan, plan_until: new Date(base + DAYS * 864e5).toISOString(), requested_plan: null });
+      toast(PLAN_NAME[plan] + ' switched on until ' + day(base + DAYS * 864e5));
+    } else if (k === 'a-end') {
+      await api.update(a.id, { plan: 'free', plan_until: null }); toast('Plan ended');
+    } else if (k === 'a-decline') {
+      await api.update(a.id, { requested_plan: null }); toast('Request cleared');
+    } else if (k === 'a-hide') {
+      await api.update(a.id, { hidden: !a.hidden }); toast(a.hidden ? 'Ad visible again' : 'Ad hidden');
+    }
+    await refreshAll();
+  } catch (err) { console.error(err); toast(dbErr(err)); b.disabled = false; }
+}
+
+/* ---------- Events ---------- */
+document.addEventListener('click', e => {
+  const el = e.target;
+  if (el.tagName === 'DIALOG') { el.close(); return; }
+  const o = el.closest('.open'); if (o) { openAd(o.dataset.id); return; }
+  const p = el.closest('[data-post]'); if (p) { const plan = p.dataset.plan; needAccount(() => openPost(null, plan), 'Sign in or create a free account to post your ad.'); return; }
+  if (el.closest('[data-close]')) { el.closest('dialog').close(); return; }
+  const c = el.closest('[data-cat]'); if (c) { S.cat = c.dataset.cat; renderGrid(); if (c.closest('#quick')) $('#browse').scrollIntoView(); return; }
+  const a = el.closest('[data-act]'); if (a) { act(a); return; }
+  const m = el.closest('[data-mode]'); if (m) { setAuthMode(m.dataset.mode); return; }
+  const v = el.closest('[data-view]'); if (v) { S.admView = v.dataset.view; renderAdmin(); return; }
+  if (el.closest('#acct')) { if (LIVE && !S.user) openAuth('in'); else openMine(); return; }
+  if (el.closest('#m-out')) { sb.auth.signOut().then(() => toast('Signed out')); return; }
+  if (el.closest('#m-admin')) { openAdmin(); return; }
+  if (el.closest('#clr')) { S.q = ''; S.cat = 'all'; S.region = ''; $('#find').value = $('#hq').value = ''; $('#freg').value = $('#hr').value = ''; renderGrid(); return; }
+  if (el.closest('#retry')) { S.loading = true; render(); loadAds(); return; }
+  if (el.closest('#cp') && cur) { copy(cur.phone, 'Number copied'); return; }
+  if (el.closest('#cl') && cur) { copy(SITE + '#ad-' + cur.id, 'Link copied'); return; }
+});
+$('#dAd').addEventListener('close', clearHash);
+window.addEventListener('hashchange', route);
+$('#hs').addEventListener('submit', e => {
+  e.preventDefault();
+  S.q = $('#hq').value; S.region = $('#hr').value; $('#find').value = S.q; $('#freg').value = S.region;
+  renderGrid(); $('#browse').scrollIntoView();
+});
+$('#find').addEventListener('input', e => { S.q = e.target.value; renderGrid(); });
+$('#freg').addEventListener('change', e => { S.region = e.target.value; $('#hr').value = S.region; renderGrid(); });
+$('#sort').addEventListener('change', e => { S.sort = e.target.value; LS.set('a83-sort', S.sort); renderGrid(); });
+$('#adm-q').addEventListener('input', renderAdmin);
+$('#fprev').addEventListener('click', () => fGo(fIdx() - 1));
+$('#fnext').addEventListener('click', () => fGo(fIdx() + 1));
+rail.addEventListener('keydown', e => { if (e.key === 'ArrowLeft') { e.preventDefault(); fGo(fIdx() - 1); } else if (e.key === 'ArrowRight') { e.preventDefault(); fGo(fIdx() + 1); } });
+rail.addEventListener('scroll', fPos, { passive: true });
+
+/* ---------- Start ---------- */
+async function start() {
+  const opts = a => a.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('');
+  const regionOpts = '<option value="">All of Ghana</option>' + opts(REGIONS.map(r => [r, r]));
+  $('#hr').innerHTML = regionOpts; $('#freg').innerHTML = regionOpts;
+  $('#f-region').innerHTML = opts(REGIONS.map(r => [r, r]));
+  $('#f-cat').innerHTML = opts(CATS.map(c => [c.id, c.name]));
+  $('#f-plans').innerHTML = PLANS.map(p => `<label><input type="radio" name="plan" value="${p.id}" id="f-plan-${p.id}"${p.id === 'free' ? ' checked' : ''}><span><b>${p.name}</b><small>${esc(cedis(p.price))}${p.per ? ' ' + p.per : ''}</small></span></label>`).join('');
+  $('#tiers').innerHTML = PLANS.map(p => `<div class="tier${p.id === 'featured' ? ' hot' : ''}"><h3>${p.name}</h3><div class="amt">${esc(cedis(p.price))}${p.per ? ` <small>${p.per}</small>` : ''}</div><ul>${p.pts.map(x => `<li>${x}</li>`).join('')}</ul><button type="button" class="btn${p.id === 'featured' ? '' : ' ghost'}" data-post data-plan="${p.id}">${p.cta}</button></div>`).join('');
+  $('#quick').innerHTML = CATS.slice(0, 8).map(c => `<button type="button" data-cat="${c.id}">${esc(c.name)}</button>`).join('');
+  $('#year').textContent = new Date().getFullYear();
+  if (CFG.supportWhatsApp) $('#support').innerHTML = `<a href="${esc('https://wa.me/' + waDigits(CFG.supportWhatsApp))}" target="_blank" rel="noopener">WhatsApp A83</a>`;
+  const s = LS.get('a83-sort', 'promoted'); S.sort = ['promoted', 'newest', 'low', 'high'].includes(s) ? s : 'promoted'; $('#sort').value = S.sort;
+
+  if (!LIVE && !HAS_KEYS) {
+    $('#demo').hidden = false;
+    demo.rows = SAMPLE_ROWS.map(r => ({ ...r }));
+    S.admin = true; $('#acct').textContent = 'My ads';
+  }
+  render();
+  await loadAds();
+  route();
+  if (LIVE) {
+    const { data } = await sb.auth.getSession();
+    await setUser(data && data.session ? data.session.user : null);
+    sb.auth.onAuthStateChange((ev, session) => {
+      setTimeout(() => {
+        if (ev === 'PASSWORD_RECOVERY') { $('#np-err').textContent = ''; $('#dPass').showModal(); }
+        setUser(session ? session.user : null);
+      }, 0);
+    });
+  }
+}
+start();
+}

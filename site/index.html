@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A83 · Ads across Ghana</title>
+<meta name="description" content="A83 is a marketplace for Ghana. Browse ads for products and services in cedis, contact sellers directly, or post your own ad for free.">
+<meta property="og:title" content="A83 · Ads across Ghana">
+<meta property="og:description" content="Browse ads from sellers across Ghana, or post your own for free.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#00a86b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M2 2h28L2 30z' fill='%2300a86b'/%3E%3Cpath d='M30 2v28H2z' fill='%23ffd6e0'/%3E%3Crect x='2' y='2' width='28' height='28' fill='none' stroke='%230a0a0a' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p class="demo" id="demo" hidden>Preview: A83 isn’t open for real ads yet. These are example ads, and anything you post here disappears when you close the page.</p>
+
+<header class="nav">
+  <div class="wrap row">
+    <a class="logo" href="#top"><span class="mark" aria-hidden="true"></span>A83</a>
+    <nav aria-label="Main"><a href="#browse">Browse ads</a><a href="#plans">Advertise</a><a href="#how">How it works</a></nav>
+    <button class="btn ghost" type="button" id="acct">Sign in</button>
+    <button class="btn" type="button" data-post>Post an ad</button>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="a">
+      <h1>Buy and sell across Ghana</h1>
+      <p class="lead">Products and services from sellers in every region, priced in cedis. Call or WhatsApp sellers directly, or post your own ad for free in a few minutes.</p>
+      <form id="hs" class="hs" role="search">
+        <label class="sr" for="hq">Search ads</label>
+        <input id="hq" type="search" placeholder="Search phones, cakes, sneakers…" autocomplete="off">
+        <label class="sr" for="hr">Region</label>
+        <select id="hr"></select>
+        <button class="btn" type="submit">Search</button>
+      </form>
+      <div class="quick" id="quick" aria-label="Categories"></div>
+    </div>
+    <div class="b">
+      <div class="fh">
+        <h2>Featured ads</h2>
+        <div class="arrows">
+          <span id="fpos" class="meta"></span>
+          <button class="btn ghost sq" id="fprev" type="button" aria-label="Previous featured ad">←</button>
+          <button class="btn ghost sq" id="fnext" type="button" aria-label="Next featured ad">→</button>
+        </div>
+      </div>
+      <div class="rail" id="rail" tabindex="0" aria-label="Featured ads, use left and right arrow keys"></div>
+    </div>
+  </section>
+
+  <section class="band" id="browse">
+    <div class="wrap">
+      <div class="bh">
+        <h2>Latest ads</h2>
+        <div class="tools">
+          <label class="sr" for="find">Search ads</label>
+          <input id="find" type="search" placeholder="Search ads" autocomplete="off">
+          <label class="sr" for="freg">Region</label>
+          <select id="freg"></select>
+          <label class="sr" for="sort">Sort ads</label>
+          <select id="sort">
+            <option value="promoted">Promoted first</option>
+            <option value="newest">Newest</option>
+            <option value="low">Price: low to high</option>
+            <option value="high">Price: high to low</option>
+          </select>
+        </div>
+      </div>
+      <div class="chips" id="chips" role="group" aria-label="Categories"></div>
+      <p class="count" id="count" aria-live="polite"></p>
+      <div class="grid" id="grid"></div>
+    </div>
+  </section>
+
+  <section class="band plans" id="plans">
+    <div class="wrap">
+      <h2>Advertise on A83</h2>
+      <p class="lead">Every ad is free to post. Sellers who want more buyers can pay by Mobile Money to move their ad up.</p>
+      <div class="tiers" id="tiers"></div>
+    </div>
+  </section>
+
+  <section class="band" id="how">
+    <div class="wrap">
+      <h2>How it works</h2>
+      <ol class="steps">
+        <li><h3>Post your ad</h3><p>Create a free account, then add a title, price, photo and the number buyers should call. It goes live straight away.</p></li>
+        <li><h3>Get seen</h3><p>Buyers find it by category, region and search. Boost or feature it to show up first.</p></li>
+        <li><h3>Close the sale</h3><p>Buyers call or WhatsApp you directly to agree the deal. A83 takes no commission.</p></li>
+      </ol>
+      <div class="safety">
+        <h3>Buy and sell safely</h3>
+        <p>Meet in a busy public place, check the item before you pay, and never send Mobile Money to someone you haven’t met for an item you haven’t seen.</p>
+      </div>
+      <button class="btn" type="button" data-post>Post an ad</button>
+    </div>
+  </section>
+</main>
+
+<footer class="foot band">
+  <div class="wrap row">
+    <a class="logo" href="#top"><span class="mark" aria-hidden="true"></span>A83</a>
+    <nav aria-label="Footer"><a href="#browse">Browse ads</a><a href="#plans">Advertise</a><a href="#how">How it works</a><span id="support"></span></nav>
+    <p class="small">© <span id="year">2026</span> A83 · Ghana</p>
+  </div>
+</footer>
+
+<!-- Ad details -->
+<dialog id="dAd" aria-labelledby="adT"><div class="dlg" id="adBody"></div></dialog>
+
+<!-- Post or edit an ad -->
+<dialog id="dPost" aria-labelledby="postT">
+  <form id="pf" class="dlg">
+    <div class="dh"><h2 id="postT">Post an ad</h2><button type="button" class="x" data-close aria-label="Close">×</button></div>
+    <div class="fg">
+      <label class="full"><span>Title</span><input id="f-title" required minlength="3" maxlength="90" placeholder="What are you selling?"></label>
+      <label><span>Category</span><select id="f-cat" required></select></label>
+      <label><span>Price in cedis (GH₵)</span><input id="f-price" type="number" min="0" step="any" inputmode="decimal" placeholder="Empty means on request"></label>
+      <label><span>Region</span><select id="f-region" required></select></label>
+      <label><span>Town or area</span><input id="f-loc" maxlength="60" placeholder="e.g. Osu, Accra"></label>
+      <label class="full"><span>Description</span><textarea id="f-desc" rows="4" maxlength="1500" placeholder="Condition, sizes, what’s included, delivery…"></textarea></label>
+      <div class="full photo"><span class="lbl">Photo</span>
+        <div class="ph"><img id="f-prev" alt="Photo preview" hidden><button type="button" class="btn ghost" id="f-pick">Choose photo</button><button type="button" class="btn ghost" id="f-rm" hidden>Remove photo</button><input id="f-photo" type="file" accept="image/*" hidden></div>
+      </div>
+      <label><span>Your name or shop</span><input id="f-seller" required minlength="2" maxlength="60" autocomplete="name"></label>
+      <label><span>Phone or WhatsApp</span><input id="f-phone" type="tel" required minlength="7" maxlength="20" autocomplete="tel" placeholder="e.g. 024 123 4567"></label>
+      <label class="full"><span>Email for buyers (optional)</span><input id="f-email" type="email" maxlength="120" autocomplete="email"></label>
+      <fieldset class="full" id="f-planbox"><legend>Plan</legend><div class="plans3" id="f-plans"></div>
+        <p class="small" id="f-plannote">Your ad goes live for free straight away. For Boost or Featured, we’ll show you how to pay by Mobile Money, and switch it on once payment arrives.</p></fieldset>
+    </div>
+    <p class="err" id="f-err" role="alert"></p>
+    <div class="df"><button type="button" class="btn ghost" data-close>Cancel</button><button type="submit" class="btn" id="f-go">Publish ad</button></div>
+  </form>
+</dialog>
+
+<!-- Sign in / create account / forgot password -->
+<dialog id="dAuth" aria-labelledby="authT">
+  <form id="af" class="dlg narrow">
+    <div class="dh"><h2 id="authT">Sign in</h2><button type="button" class="x" data-close aria-label="Close">×</button></div>
+    <p id="a-why" class="meta" hidden></p>
+    <label class="fld"><span>Email</span><input id="a-email" type="email" required autocomplete="email"></label>
+    <label class="fld" id="a-passbox"><span>Password</span><input id="a-pass" type="password" minlength="6" autocomplete="current-password"></label>
+    <p class="err" id="a-err" role="alert"></p>
+    <p class="ok" id="a-ok" role="status"></p>
+    <button type="submit" class="btn" id="a-go">Sign in</button>
+    <div class="links">
+      <button type="button" class="link" data-mode="up" id="a-toup">New to A83? Create an account</button>
+      <button type="button" class="link" data-mode="in" id="a-toin" hidden>Already have an account? Sign in</button>
+      <button type="button" class="link" data-mode="reset" id="a-toreset">Forgot your password?</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Set a new password (after a reset link) -->
+<dialog id="dPass" aria-labelledby="passT">
+  <form id="npf" class="dlg narrow">
+    <div class="dh"><h2 id="passT">Set a new password</h2><button type="button" class="x" data-close aria-label="Close">×</button></div>
+    <label class="fld"><span>New password</span><input id="np" type="password" required minlength="6" autocomplete="new-password"></label>
+    <p class="err" id="np-err" role="alert"></p>
+    <button type="submit" class="btn">Save password</button>
+  </form>
+</dialog>
+
+<!-- My ads -->
+<dialog id="dMine" aria-labelledby="mineT">
+  <div class="dlg">
+    <div class="dh"><h2 id="mineT">My ads</h2><button type="button" class="x" data-close aria-label="Close">×</button></div>
+    <div class="row sp"><p class="meta" id="m-who"></p><div class="acts"><button type="button" class="btn ghost" id="m-admin" hidden>Admin</button><button type="button" class="btn ghost" id="m-out">Sign out</button></div></div>
+    <div id="m-list" class="rows"></div>
+  </div>
+</dialog>
+
+<!-- Payment instructions for Boost / Featured -->
+<dialog id="dPay" aria-labelledby="payT"><div class="dlg narrow" id="payBody"></div></dialog>
+
+<!-- Admin -->
+<dialog id="dAdmin" aria-labelledby="admT">
+  <div class="dlg">
+    <div class="dh"><h2 id="admT">Admin</h2><button type="button" class="x" data-close aria-label="Close">×</button></div>
+    <div class="row sp">
+      <div class="chips" role="group" aria-label="Show"><button type="button" data-view="req" aria-pressed="true">Plan requests</button><button type="button" data-view="all" aria-pressed="false">All ads</button></div>
+      <label class="sr" for="adm-q">Search all ads</label><input id="adm-q" type="search" placeholder="Search title, seller or phone">
+    </div>
+    <div id="adm-list" class="rows"></div>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

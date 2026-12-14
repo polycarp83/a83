@@ -1,0 +1,116 @@
+# A83 marketplace: launch guide
+
+A83 is a marketplace website for Ghana. Sellers create a free account and post ads
+(with a photo, price in cedis, region and phone/WhatsApp). Buyers browse, search by
+category and region, and contact sellers directly. Sellers can pay for **Boost** or
+**Featured** by Mobile Money, and you switch those on from the Admin panel.
+
+## What's in this folder
+
+| Folder / file | What it is |
+|---|---|
+| `site/` | **The real website.** These are the files that go online. |
+| `site/config.js` | **The only file you edit**: database keys, your MoMo details, prices. |
+| `supabase/setup.sql` | Creates the database. You paste it into Supabase once. |
+| `prototype/` | The earlier one-page demo (also on your Claude link). Not needed to launch. |
+
+Until `config.js` has database keys, the site runs as a **preview** with example ads.
+Nothing posted in preview mode is saved.
+
+---
+
+## Step 1: Create the database (free, about 10 minutes)
+
+A83 uses **Supabase** for accounts, ads and photos. The free plan is enough to launch.
+
+1. Go to <https://supabase.com>, click **Start your project**, and sign up (you can use your GitHub account).
+2. Click **New project**. Name it `a83`, set a strong database password (save it somewhere safe),
+   and pick the region nearest to Ghana from the list. Wait a minute or two while it's created.
+3. In the left menu open **SQL Editor** → **New query**. Open `supabase/setup.sql` from this folder,
+   copy everything, paste it in, and click **Run**. You should see "Success".
+4. Open **Project Settings → API** (or the **Connect** button). Copy:
+   - the **Project URL** (looks like `https://abcd1234.supabase.co`)
+   - the **anon public** key (or **publishable** key)
+
+   Never share or use the **service_role** / **secret** key on the website.
+
+## Step 2: Connect the website
+
+Open `site/config.js` in Notepad and fill in:
+
+```js
+supabaseUrl: 'https://abcd1234.supabase.co',
+supabaseKey: 'paste-the-anon-or-publishable-key-here',
+momoName: 'A83 Ventures',        // the name on your Mobile Money account
+momoNumber: '024 123 4567',      // where sellers send Boost/Featured payments
+supportWhatsApp: '024 123 4567', // optional, shown in the footer
+prices: { boost: 30, featured: 100 },  // cedis per week; change as you like
+```
+
+Save the file. The anon/publishable key is designed to be public, so it's safe on the website.
+
+## Step 3: Tell Supabase your website address
+
+In Supabase open **Authentication → URL Configuration**:
+
+- **Site URL**: your website address, e.g. `https://YOUR-GITHUB-NAME.github.io/a83/`
+- **Redirect URLs**: add the same address.
+
+This makes the "confirm your email" and "reset password" links open your site.
+
+Optional, in **Authentication → Sign In / Providers → Email**: if you turn off
+**Confirm email**, new sellers can post straight away without clicking an email link.
+Supabase's built-in email sender only sends a small number of emails per hour, so before
+a big launch, connect your own email sender under **Authentication → Emails → SMTP**.
+
+## Step 4: Make yourself an admin
+
+1. Open your website, click **Sign in → Create an account**, and sign up with your email.
+2. In Supabase, open **SQL Editor → New query**, paste this with **your** email, and click **Run**:
+
+   ```sql
+   insert into public.admins (user_id)
+   select id from auth.users where email = 'YOUR-EMAIL-HERE' on conflict do nothing;
+   ```
+
+3. Reload the website, click **My ads**, and you'll see an **Admin** button.
+
+## Step 5: Put it online for free
+
+The website is plain files (no server), so it can be hosted free on **GitHub Pages** at
+`https://YOUR-GITHUB-NAME.github.io/a83/`. This folder already includes the setup
+(`.github/workflows/pages.yml`): every time the files are pushed to GitHub, the site updates
+by itself within a minute or two.
+
+To publish changes after editing `config.js` (or anything in `site/`), push them to GitHub
+again. Claude can do this for you.
+
+**Your own domain** (like `a83.com.gh` or `a83shop.com`) is optional and costs a yearly fee
+from a domain seller. Once bought, add it in the GitHub repository under
+**Settings → Pages → Custom domain**, and update the Site URL in Step 3.
+
+---
+
+## Running A83 day to day
+
+**Switching on Boost / Featured**
+1. A seller picks Boost or Featured. Their ad goes live free straight away, and they're shown
+   your MoMo number, the price and a reference like `A83-3F9K2D`.
+2. When the MoMo payment arrives, open **My ads → Admin → Plan requests**. Find the ad with
+   that reference and click **Feature 7 days** or **Boost 7 days**.
+3. It switches off by itself after 7 days. Clicking again extends it by another 7 days.
+
+**Moderating**
+In **Admin → All ads** you can search by title, seller or phone, and **Hide**, **Unhide**
+or **Delete** any ad. Hidden ads disappear from the site but the seller can still see them.
+
+**Built-in limits**: each seller can post up to 10 ads a day; photos are shrunk before upload
+and capped at 2 MB; sellers can't give themselves a paid plan.
+
+## Good next steps
+
+- **Online payments**: connect Paystack (supports MoMo and cards in Ghana) so Boost/Featured
+  switch on automatically instead of by hand.
+- **Report an ad** button so buyers can flag scams.
+- **Sign in with phone number** (SMS codes) for sellers without email. This needs a paid SMS provider.
+- **Visitor statistics**, for example a free Google Analytics or Plausible account.

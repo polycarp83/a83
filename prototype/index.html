@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A83 marketplace</title>
+<meta name="claude:search" content="An online marketplace for Ghana, priced in cedis, where sellers post ads for their products and services and buyers browse, search, filter by category and contact sellers directly. It has a featured-ads showcase, boosted listings, a post-an-ad form with photo upload, and advertising plans. Styled like a bold classifieds board in white, emerald green and pale pink with black type.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#04140d);--ink:light-dark(#0a0a0a,#eef6f1);--soft:light-dark(#4d4d4d,#a9c2b5);
+--em:light-dark(#00a86b,#00935e);--emk:#03140c;
+--pink:light-dark(#ffd6e0,#3d1a25);--pinkink:light-dark(#0a0a0a,#ffe3ea);
+--card:light-dark(#fff,#0a2219);--line:light-dark(#0a0a0a,#3a5e4f);
+--btn:light-dark(#0a0a0a,#eef6f1);--btnink:light-dark(#fff,#04140d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{scroll-padding-top:80px;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:800;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,4.6vw,52px)}
+h2{font-size:clamp(28px,3.4vw,40px)}
+h3{font-size:18px;line-height:1.2}
+p{margin:0}
+a{color:inherit}
+img{max-width:100%;display:block}
+button,input,select,textarea{font:inherit;color:inherit}
+input:not([type=radio]),select,textarea{min-height:44px;font-size:16px;border:2px solid var(--line);background:var(--card);color:var(--ink);padding:8px 12px;border-radius:0;width:100%}
+textarea{resize:vertical;min-height:110px}
+:focus-visible{outline:3px solid var(--em);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.row{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border:2px solid var(--line);background:var(--btn);color:var(--btnink);font-weight:800;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn:hover{background:var(--em);color:var(--emk)}
+.btn.ghost{background:transparent;color:inherit;border-color:currentColor}
+.btn.ghost:hover{background:var(--btn);color:var(--btnink);border-color:var(--line)}
+.btn:disabled{opacity:.6;cursor:progress}
+.sq{width:44px;padding:0;font-size:20px}
+
+.nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:2px solid var(--line);padding-inline:max(5vw,16px)}
+.nav .row{min-height:64px;flex-wrap:nowrap}
+.logo{display:inline-flex;align-items:center;gap:10px;font-weight:800;font-size:22px;text-decoration:none;margin-right:auto}
+.mark{width:22px;height:22px;flex:none;background:linear-gradient(135deg,#00a86b 50%,#ffd6e0 50%);border:2px solid currentColor}
+.nav nav{display:flex;gap:22px}
+.nav nav a,.foot nav a{text-decoration:none;font-weight:600}
+.nav nav a:hover,.foot nav a:hover{text-decoration:underline}
+@media(max-width:720px){.nav nav{display:none}}
+
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);border-bottom:2px solid var(--line)}
+.hero>div{padding:clamp(28px,4.5vw,64px) max(5vw,16px)}
+.a{background:var(--em);color:var(--emk);display:flex;flex-direction:column;justify-content:center;gap:22px}
+.lead{font-size:18px;max-width:54ch}
+.hs{display:grid;grid-template-columns:minmax(0,1fr) auto auto;border:2px solid #03140c;background:#fff;max-width:640px}
+.hs input,.hs select,.hs button{min-height:52px;border:0;background:#fff;color:#0a0a0a}
+.hs select{width:auto;border-left:2px solid #03140c}
+.hs button{background:#03140c;color:#fff;border:0}
+.hs button:hover{background:#0a0a0a;color:#ffd6e0}
+@media(max-width:520px){.hs{grid-template-columns:minmax(0,1fr) auto}.hs input{grid-column:1/-1;border-bottom:2px solid #03140c}.hs select{border-left:0}}
+.quick{display:flex;flex-wrap:wrap;gap:8px}
+.quick button{min-height:44px;padding:0 14px;border:2px solid #03140c;background:transparent;color:#03140c;font-weight:600;cursor:pointer}
+.quick button:hover{background:#03140c;color:#fff}
+.b{background:var(--pink);color:var(--pinkink);border-left:2px solid var(--line);display:flex;flex-direction:column;gap:14px;justify-content:center}
+.fh{display:flex;align-items:center;gap:12px}
+.fh h2{font-size:22px}
+.fh .arrows{margin-left:auto;display:flex;gap:8px;align-items:center}
+.rail{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;border:2px solid var(--line);background:var(--card);color:var(--ink)}
+.rail::-webkit-scrollbar{display:none}
+.slide{flex:0 0 100%;scroll-snap-align:start;position:relative;display:flex;flex-direction:column}
+.slide .pic{aspect-ratio:16/9}
+.slide .body{padding:16px 18px 18px;display:grid;gap:6px}
+.slide h3{font-size:22px}
+.sp{justify-content:space-between;gap:8px 16px}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}.b{border-left:0;border-top:2px solid var(--line)}}
+
+.pic{aspect-ratio:4/3;display:grid;place-items:center;overflow:hidden;border-bottom:2px solid var(--line)}
+.pic svg{width:80%;height:auto}
+.pic img{width:100%;height:100%;object-fit:cover}
+.bh{display:flex;flex-wrap:wrap;align-items:end;gap:16px;justify-content:space-between;margin-bottom:18px}
+.tools{display:flex;flex-wrap:wrap;gap:10px}
+.tools input{width:240px;max-width:100%}
+.tools select{width:auto}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.chips button{flex:none;min-height:44px;padding:0 16px;border:2px solid var(--line);background:var(--card);color:var(--ink);font-weight:600;cursor:pointer;white-space:nowrap}
+.chips button[aria-pressed=true]{background:var(--btn);color:var(--btnink)}
+.chips b{font-weight:400;opacity:.75;margin-left:8px}
+.note{background:var(--pink);color:var(--pinkink);border:2px solid var(--line);padding:10px 14px;margin:0 0 14px}
+.count{color:var(--soft);margin:0 0 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:18px}
+.card{position:relative;background:var(--card);border:2px solid var(--line);display:flex;flex-direction:column;transition:transform .15s,box-shadow .15s}
+.card:hover,.card:focus-within{transform:translate(-3px,-3px);box-shadow:6px 6px 0 var(--line)}
+.card .body{padding:14px 16px 16px;display:grid;gap:6px;align-content:start}
+.open{all:unset;cursor:pointer}
+.open::after{content:"";position:absolute;inset:0}
+.open:focus-visible{outline:3px solid var(--em);outline-offset:2px}
+.price{font-weight:800;font-size:20px}
+.meta{color:var(--soft);font-size:14px}
+.tags{display:flex;gap:6px;flex-wrap:wrap}
+.tag{font-size:13px;font-weight:800;padding:1px 8px;border:2px solid var(--line)}
+.tf{background:var(--btn);color:var(--btnink)}
+.tb{background:#00a86b;color:#03140c}
+.empty{grid-column:1/-1;border:2px dashed var(--line);padding:32px;text-align:center;display:grid;gap:14px;justify-items:center}
+
+.plans{background:var(--pink);color:var(--pinkink);border-block:2px solid var(--line)}
+.plans .lead{margin:12px 0 24px}
+.tiers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:2px solid var(--line);background:var(--card);color:var(--ink)}
+.tier{padding:24px;display:grid;gap:14px;align-content:start}
+.tier+.tier{border-left:2px solid var(--line)}
+.tier.hot{background:#00a86b;color:#03140c}
+.amt{font-size:46px;font-weight:800;line-height:1}
+.amt small{font-size:16px;font-weight:600}
+.tier ul{margin:0;padding-left:20px;display:grid;gap:6px}
+.tier .btn{justify-self:start}
+@media(max-width:760px){.tiers{grid-template-columns:minmax(0,1fr)}.tier+.tier{border-left:0;border-top:2px solid var(--line)}}
+.small{font-size:14px;margin-top:12px;opacity:.85}
+
+.steps{list-style:none;margin:24px 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:2px solid var(--line)}
+.steps li{padding:24px 24px 24px 32px;display:grid;gap:8px;align-content:start;position:relative}
+.steps li:first-child{padding-left:24px}
+.steps li+li{border-left:2px solid var(--line)}
+.steps li+li::before{content:"→";position:absolute;left:-17px;top:20px;width:32px;height:32px;background:var(--em);color:var(--emk);border:2px solid var(--line);display:grid;place-items:center;font-weight:800;font-size:20px;line-height:1}
+@media(max-width:760px){.steps{grid-template-columns:minmax(0,1fr)}.steps li,.steps li:first-child{padding:28px 24px 22px}.steps li+li{border-left:0;border-top:2px solid var(--line)}.steps li+li::before{content:"↓";left:20px;top:-17px}}
+
+.foot{background:var(--em);color:var(--emk);border-top:2px solid var(--line)}
+.foot .row{justify-content:space-between}
+.foot nav{display:flex;gap:18px;flex-wrap:wrap}
+.foot .small{margin:0}
+
+dialog{padding:0;border:2px solid var(--line);background:var(--bg);color:var(--ink);width:min(760px,calc(100% - 24px));max-height:calc(100% - 24px)}
+dialog::backdrop{background:rgb(4 20 13/.6)}
+.dlg{padding:clamp(18px,3vw,28px);display:grid;gap:16px}
+.dh{display:flex;align-items:center;gap:12px;justify-content:space-between}
+.x{min-width:44px;min-height:44px;border:2px solid var(--line);background:transparent;color:inherit;font-size:24px;line-height:1;cursor:pointer}
+.fg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.fg .full{grid-column:1/-1}
+.fg label,.photo{display:grid;gap:6px;align-content:start}
+.fg label>span,.lbl,legend{font-weight:600;font-size:15px}
+fieldset{border:0;margin:0;padding:0}
+legend{padding:0;margin-bottom:6px}
+@media(max-width:560px){.fg{grid-template-columns:minmax(0,1fr)}}
+.ph{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.ph img{width:96px;height:72px;object-fit:cover;border:2px solid var(--line)}
+.plans3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.plans3 label{display:flex;gap:10px;align-items:start;border:2px solid var(--line);padding:10px 12px;cursor:pointer;background:var(--card)}
+.plans3 label:has(input:checked){background:#00a86b;color:#03140c}
+.plans3 input{width:20px;height:20px;margin:2px 0 0;accent-color:#03140c;flex:none}
+.plans3 b,.plans3 small{display:block}
+.plans3 small{font-size:13px}
+@media(max-width:560px){.plans3{grid-template-columns:minmax(0,1fr)}}
+.err{color:light-dark(#b00020,#ff9aa8);font-weight:600}
+.err:empty{display:none}
+.df{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+.adv{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:22px;align-items:start}
+.adv>.pic{border:2px solid var(--line)}
+@media(max-width:640px){.adv{grid-template-columns:minmax(0,1fr)}}
+.info{display:grid;gap:12px;align-content:start}
+.info .price{font-size:28px}
+.desc{white-space:pre-wrap}
+.seller{border:2px solid var(--line);padding:14px;display:grid;gap:10px;background:var(--card)}
+.big{font-size:20px;font-weight:800}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.tip{font-size:14px;color:var(--soft)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translate(-50%,20px);opacity:0;visibility:hidden;background:var(--btn);color:var(--btnink);border:2px solid var(--line);padding:10px 12px 10px 16px;display:flex;gap:14px;align-items:center;transition:.2s;z-index:20;max-width:calc(100% - 32px)}
+.toast.on{transform:translate(-50%,0);opacity:1;visibility:visible}
+.toast button{min-height:40px;border:2px solid currentColor;background:transparent;color:inherit;font-weight:800;padding:0 12px;cursor:pointer}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header class="nav">
+  <div class="wrap row">
+    <a class="logo" href="#top"><span class="mark" aria-hidden="true"></span>A83</a>
+    <nav aria-label="Main"><a href="#browse">Browse ads</a><a href="#plans">Advertise</a><a href="#how">How it works</a></nav>
+    <button class="btn" type="button" data-post>Post an ad</button>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="a">
+      <h1>Browse ads or post your own</h1>
+      <p class="lead">Products and services from independent sellers, sorted by category. Contact sellers directly, or put what you sell in front of buyers in a few minutes.</p>
+      <form id="hs" class="hs" role="search">
+        <label class="sr" for="hq">Search ads</label>
+        <input id="hq" type="search" placeholder="Search sneakers, cakes, phones…" autocomplete="off">
+        <label class="sr" for="hc">Category</label>
+        <select id="hc"></select>
+        <button class="btn" type="submit">Search</button>
+      </form>
+      <div class="quick" id="quick" aria-label="Popular categories"></div>
+    </div>
+    <div class="b">
+      <div class="fh">
+        <h2>Featured ads</h2>
+        <div class="arrows">
+          <span id="fpos" class="meta"></span>
+          <button class="btn ghost sq" id="fprev" type="button" aria-label="Previous featured ad">←</button>
+          <button class="btn ghost sq" id="fnext" type="button" aria-label="Next featured ad">→</button>
+        </div>
+      </div>
+      <div class="rail" id="rail" tabindex="0" aria-label="Featured ads, use left and right arrow keys"></div>
+    </div>
+  </section>
+
+  <section class="band" id="browse">
+    <div class="wrap">
+      <div class="bh">
+        <h2>Latest ads</h2>
+        <div class="tools">
+          <label class="sr" for="find">Search ads</label>
+          <input id="find" type="search" placeholder="Search ads" autocomplete="off">
+          <label class="sr" for="sort">Sort ads</label>
+          <select id="sort">
+            <option value="promoted">Promoted first</option>
+            <option value="newest">Newest</option>
+            <option value="low">Price: low to high</option>
+            <option value="high">Price: high to low</option>
+          </select>
+        </div>
+      </div>
+      <div class="chips" id="chips" role="group" aria-label="Categories"></div>
+      <p class="note" id="note" hidden></p>
+      <p class="count" id="count" aria-live="polite"></p>
+      <div class="grid" id="grid"></div>
+    </div>
+  </section>
+
+  <section class="band plans" id="plans">
+    <div class="wrap">
+      <h2>Advertise on A83</h2>
+      <p class="lead">Every ad is free to post. Sellers who want more buyers can pay to move their ad up.</p>
+      <div class="tiers" id="tiers"></div>
+      <p class="small">Example prices, to be set before launch. Payments aren’t connected in this version.</p>
+    </div>
+  </section>
+
+  <section class="band" id="how">
+    <div class="wrap">
+      <h2>How it works</h2>
+      <ol class="steps">
+        <li><h3>Post your ad</h3><p>Add a title, price, photo and how buyers can reach you. It goes live straight away.</p></li>
+        <li><h3>Get seen</h3><p>Buyers find it by category and search. Boost or feature it to show up first.</p></li>
+        <li><h3>Close the sale</h3><p>Buyers call or message you directly to agree the deal.</p></li>
+      </ol>
+      <button class="btn" type="button" data-post>Post an ad</button>
+    </div>
+  </section>
+</main>
+
+<footer class="foot band">
+  <div class="wrap row">
+    <a class="logo" href="#top"><span class="mark" aria-hidden="true"></span>A83</a>
+    <nav aria-label="Footer"><a href="#browse">Browse ads</a><a href="#plans">Advertise</a><a href="#how">How it works</a></nav>
+    <p class="small">Prototype · © 2026 A83</p>
+  </div>
+</footer>
+
+<dialog id="dAd" aria-labelledby="adT"><div class="dlg" id="adBody"></div></dialog>
+
+<dialog id="dPost" aria-labelledby="postT">
+  <form id="pf" class="dlg">
+    <div class="dh"><h2 id="postT">Post an ad</h2><button type="button" class="x" data-close aria-label="Close">×</button></div>
+    <div class="fg">
+      <label class="full"><span>Title</span><input id="f-title" required maxlength="90" placeholder="What are you selling?"></label>
+      <label><span>Category</span><select id="f-cat" required></select></label>
+      <label><span>Location</span><input id="f-loc" maxlength="60" placeholder="e.g. Osu, Accra"></label>
+      <label><span>Price</span><input id="f-price" type="number" min="0" step="any" inputmode="decimal" placeholder="Empty means on request"></label>
+      <label><span>Currency</span><select id="f-cur"></select></label>
+      <label class="full"><span>Description</span><textarea id="f-desc" rows="4" maxlength="1200" placeholder="Condition, sizes, what’s included, delivery…"></textarea></label>
+      <div class="full photo"><span class="lbl">Photo</span>
+        <div class="ph"><img id="f-prev" alt="Photo preview" hidden><button type="button" class="btn ghost" id="f-pick">Choose photo</button><button type="button" class="btn ghost" id="f-rm" hidden>Remove photo</button><input id="f-photo" type="file" accept="image/*" hidden></div>
+      </div>
+      <label><span>Your name or shop</span><input id="f-seller" required maxlength="60" autocomplete="name"></label>
+      <label><span>Phone or WhatsApp</span><input id="f-phone" type="tel" required maxlength="30" autocomplete="tel" placeholder="e.g. 024 123 4567"></label>
+      <label class="full"><span>Email (optional)</span><input id="f-email" type="email" maxlength="80" autocomplete="email"></label>
+      <fieldset class="full"><legend>Plan</legend><div class="plans3" id="f-plans"></div>
+        <p class="small">Payments aren’t connected yet, so any plan applies straight away.</p></fieldset>
+    </div>
+    <p class="err" id="f-err" role="alert"></p>
+    <div class="df"><button type="button" class="btn ghost" data-close>Cancel</button><button type="submit" class="btn" id="f-go">Publish ad</button></div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}};
+const canStore=(()=>{try{localStorage.setItem('adspace-t','1');localStorage.removeItem('adspace-t');return true}catch(e){return false}})();
+let mem=[];
+const loadLocal=()=>{const l=canStore?LS.get('adspace-local-ads',[]):mem;return Array.isArray(l)?l:[]};
+const saveLocal=list=>{if(!canStore){mem=list;return true}return LS.set('adspace-local-ads',list)};
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+
+const CATS=[['fashion','Fashion','shoe'],['electronics','Electronics','phones'],['food','Food & drink','cake'],['home','Home & living','chair'],['beauty','Beauty','bottle'],['services','Services','camera'],['other','Other','box']].map(([id,name,art])=>({id,name,art}));
+const catOf=id=>CATS.find(c=>c.id===id)||CATS[6];
+const CURS=['GHS','USD'];
+const PLANS=[
+  {id:'free',name:'Free listing',price:'GH₵ 0',per:'',cta:'Post for free',pts:['Listed in the latest ads','One photo and a full description','Buyers contact you directly']},
+  {id:'boost',name:'Boost',price:'GH₵ 30',per:'a week',cta:'Post and boost',pts:['Shown above free ads in every search','Boosted badge on your ad','Everything in Free listing']},
+  {id:'featured',name:'Featured',price:'GH₵ 100',per:'a week',cta:'Post as featured',pts:['A spot in the featured showcase at the top of the page','Featured badge on your ad','Everything in Boost']}
+];
+const PLAN_IDS=PLANS.map(p=>p.id);
+const RANK={featured:0,boost:1,free:2};
+
+const TONES=[{bg:'#00a86b',c:'#ffd6e0'},{bg:'#ffd6e0',c:'#00a86b'},{bg:'#e9ece8',c:'#00a86b'}];
+const tone=id=>{let h=7;for(const ch of String(id))h=(h*31+ch.charCodeAt(0))>>>0;return TONES[h%3]};
+const K='stroke="#111" stroke-width="3" stroke-linejoin="round"';
+const SH=(rx,cy)=>`<ellipse cx="100" cy="${cy||132}" rx="${rx}" ry="6" fill="#000" opacity=".18"/>`;
+const ART={
+  shoe:c=>`${SH(78,128)}<path d="M28 114c0-16 10-28 28-32l26-20c8-5 17-2 21 6l9 15c20 4 46 8 56 16 7 5 7 13 2 17H32c-3 0-4-1-4-2z" fill="${c}" ${K}/><path d="M26 114h146v6c0 3-2 5-5 5H31c-3 0-5-2-5-5z" fill="#fff" ${K}/><path d="M80 70l10 16M91 64l10 16M101 62l8 14" stroke="#111" stroke-width="3" stroke-linecap="round"/><path d="M44 98c12-4 22-4 34 2" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none" opacity=".75"/>`,
+  phones:c=>`${SH(60)}<path d="M58 98V78a42 42 0 0 1 84 0v20" fill="none" stroke="#111" stroke-width="11" stroke-linecap="round"/><path d="M58 98V78a42 42 0 0 1 84 0v20" fill="none" stroke="${c}" stroke-width="4" stroke-linecap="round"/><rect x="42" y="84" width="30" height="44" rx="12" fill="${c}" ${K}/><rect x="128" y="84" width="30" height="44" rx="12" fill="${c}" ${K}/><rect x="66" y="90" width="10" height="32" rx="4" fill="#111"/><rect x="124" y="90" width="10" height="32" rx="4" fill="#111"/><path d="M51 94v22" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".7"/>`,
+  cake:c=>`${SH(68)}<rect x="40" y="118" width="120" height="9" rx="4" fill="#fff" ${K}/><rect x="52" y="82" width="96" height="38" rx="6" fill="${c}" ${K}/><path d="M54 92q7 8 15 0t15 0 15 0 15 0 15 0 15 0" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/><rect x="68" y="56" width="64" height="28" rx="6" fill="#fff" ${K}/><rect x="97" y="38" width="6" height="18" rx="2" fill="#111"/><path d="M100 22c6 7 6 12 0 15-6-3-6-8 0-15z" fill="#ff7a1a" stroke="#111" stroke-width="2"/>`,
+  chair:c=>`${SH(66)}<rect x="60" y="32" width="80" height="62" rx="16" fill="${c}" ${K}/><path d="M100 42v40" stroke="#111" stroke-width="2" opacity=".35"/><rect x="64" y="86" width="72" height="26" rx="8" fill="${c}" ${K}/><path d="M72 93h56" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".7"/><rect x="42" y="68" width="26" height="52" rx="12" fill="${c}" ${K}/><rect x="132" y="68" width="26" height="52" rx="12" fill="${c}" ${K}/><path d="M54 120l-4 11M146 120l4 11" stroke="#111" stroke-width="5" stroke-linecap="round"/>`,
+  bottle:c=>`${SH(46)}<rect x="66" y="58" width="68" height="72" rx="14" fill="${c}" ${K}/><rect x="88" y="44" width="24" height="16" fill="#111"/><rect x="82" y="24" width="36" height="22" rx="5" fill="#fff" ${K}/><rect x="78" y="82" width="44" height="26" rx="3" fill="#fff" stroke="#111" stroke-width="2"/><path d="M86 92h28M90 99h20" stroke="#111" stroke-width="2"/><path d="M75 68v52" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".7"/>`,
+  camera:c=>`${SH(66,134)}<path d="M74 56l8-14h36l8 14z" fill="#111"/><rect x="38" y="54" width="124" height="74" rx="12" fill="${c}" ${K}/><circle cx="100" cy="92" r="28" fill="#111"/><circle cx="100" cy="92" r="18" fill="#2f3a36"/><circle cx="93" cy="85" r="6" fill="#fff" opacity=".75"/><rect x="134" y="62" width="18" height="9" rx="2" fill="#fff" stroke="#111" stroke-width="2"/>`,
+  box:c=>`${SH(62,134)}<path d="M44 58l56-20 56 20v62l-56 14-56-14z" fill="${c}" ${K}/><path d="M44 58l56 16v60l-56-14z" fill="#000" opacity=".12"/><path d="M44 58l56 16 56-16M100 74v60" fill="none" ${K}/><path d="M72 48l56 18v18" fill="none" stroke="#fff" stroke-width="6" opacity=".75"/>`
+};
+const art=(cat,t)=>`<svg viewBox="0 0 200 150" aria-hidden="true">${ART[catOf(cat).art](t.c)}</svg>`;
+
+/* Example listings: shown only while the board has no real ads */
+const now=Date.now(),HR=36e5;
+const SAMPLES=[
+  ['s1','Handmade leather sneakers','fashion',450,'Osu, Accra','featured','Stride Workshop','Stitched by hand from full-grain leather on a rubber sole. Sizes 38 to 46, made to order in about five days.',3],
+  ['s2','Wireless noise-cancelling headphones','electronics',1200,'Circle, Accra','boost','Volt Electronics','Over-ear, 30-hour battery, USB-C charging. Sealed in the box with a one-year shop warranty.',5],
+  ['s3','Custom birthday cakes to order','food',350,'East Legon, Accra','featured','Sugar & Crumb Bakery','Two-tier sponge cakes in any flavour, with your message piped on top. Order two days ahead; delivery in Accra.',8],
+  ['s4','Velvet armchair, like new','home',2500,'Tema','free','Private seller','Deep green velvet with wooden legs. Bought last year, no marks. Buyer collects.',20],
+  ['s5','Pure shea body butter, 250 g','beauty',85,'Tamale','boost','Glow Naturals','Unrefined shea from Northern Region women’s cooperatives. Bulk prices for salons and shops.',26],
+  ['s6','Event and portrait photography','services',1500,'Kumasi','featured','Frame Studio','Weddings, outdoorings and brand shoots. Half-day session with 50 edited photos delivered within a week.',30],
+  ['s7','Kids’ ankara outfits, ages 4 to 10','fashion',180,'Kejetia, Kumasi','free','Little Threads','Bright cotton prints, sewn to order. Mix sizes for church, parties or gifts.',44],
+  ['s8','Refurbished smartphone, 128 GB','electronics',2800,'Circle, Accra','free','Phone Fix Hub','Fully tested, new battery, works on every network. Comes with a charger and a 3-month warranty.',52],
+  ['s9','Fresh juice delivered weekly','food',250,'Madina','free','Squeeze Co.','Six bottles every Monday: pineapple-ginger, watermelon and sobolo.',70],
+  ['s10','Hand-woven Bolga baskets','home',120,'Bolgatanga','boost','Weave House','Woven straw baskets with leather handles, made in Bolgatanga. Good for market, laundry or plants.',96],
+  ['s11','Barbering at home','services',80,'Spintex, Accra','free','Fade Mobile','Haircut and beard trim at your door, evenings and weekends. Book a day ahead.',120],
+  ['s12','Lipstick set, 6 shades','beauty',220,'Achimota, Accra','free','Kiss Kit','Long-wear matte lipsticks from nude to deep berry. Sealed, never swatched.',150]
+].map(([id,title,cat,price,loc,plan,seller,desc,h])=>({id,title,cat,price,cur:'GHS',loc,plan,seller,desc,phone:'',email:'',photo:'',created:now-h*HR,sample:true}));
+
+const S={ads:[],mode:(window.claude&&window.claude.use)?'pending':'local',loaded:false,slow:false,err:false,q:'',cat:'all',sort:'promoted'};
+let db=null,editing=null,photo='',cur=null;
+let mine=LS.get('adspace-mine',[]);
+if(!Array.isArray(mine))mine=[];
+const pool=()=>(S.ads.length?S.ads:SAMPLES).slice();
+
+const str=(v,n)=>typeof v==='string'?v.trim().slice(0,n):'';
+const clean=(id,d)=>({id:String(id),title:str(d.title,90)||'Untitled ad',cat:catOf(d.cat).id,price:Number.isFinite(+d.price)&&+d.price>0?+d.price:0,cur:CURS.includes(d.cur)?d.cur:'GHS',loc:str(d.loc,60),desc:str(d.desc,1200),seller:str(d.seller,60),phone:str(d.phone,30),email:str(d.email,80),plan:PLAN_IDS.includes(d.plan)?d.plan:'free',photo:typeof d.photo==='string'&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(d.photo)?d.photo:'',created:+d.created||0});
+const money=a=>{if(!a.price)return'Price on request';const f=a.price%1?2:0;if(a.cur==='GHS')return'GH₵ '+a.price.toLocaleString('en-GH',{minimumFractionDigits:f,maximumFractionDigits:f});try{return new Intl.NumberFormat(undefined,{style:'currency',currency:a.cur,minimumFractionDigits:f,maximumFractionDigits:f}).format(a.price)}catch(e){return a.cur+' '+a.price}};
+const ago=t=>{const m=Math.max(0,Math.round((Date.now()-t)/6e4));if(m<1)return'just now';if(m<60)return m+' min ago';const h=Math.round(m/60);if(h<24)return h+' h ago';const d=Math.round(h/24);return d<2?'yesterday':d+' days ago'};
+
+const picHTML=a=>{const t=tone(a.id);return`<div class="pic" style="background:${t.bg}">${a.photo?`<img src="${esc(a.photo)}" alt="">`:art(a.cat,t)}</div>`};
+const tagHTML=a=>a.plan==='featured'?'<span class="tag tf">Featured</span>':a.plan==='boost'?'<span class="tag tb">Boosted</span>':'';
+const tagsRow=a=>tagHTML(a)?`<div class="tags">${tagHTML(a)}</div>`:'';
+const card=a=>`<article class="card">${picHTML(a)}<div class="body">${tagsRow(a)}<h3><button type="button" class="open" data-id="${esc(a.id)}">${esc(a.title)}</button></h3><div class="price">${esc(money(a))}</div><div class="meta">${esc(a.loc||catOf(a.cat).name)} · ${esc(ago(a.created))}</div></div></article>`;
+
+function renderGrid(){
+  const all=pool(),q=S.q.trim().toLowerCase();
+  const list=all.filter(a=>(S.cat==='all'||a.cat===S.cat)&&(!q||[a.title,a.desc,a.loc,a.seller,catOf(a.cat).name].join(' ').toLowerCase().includes(q)));
+  const by={promoted:(a,b)=>RANK[a.plan]-RANK[b.plan]||b.created-a.created,newest:(a,b)=>b.created-a.created,low:(a,b)=>(a.price||1e15)-(b.price||1e15),high:(a,b)=>b.price-a.price}[S.sort]||((a,b)=>b.created-a.created);
+  list.sort(by);
+  $('#count').textContent=list.length+(list.length===1?' ad':' ads')+(S.cat!=='all'?' in '+catOf(S.cat).name:'')+(q?' matching “'+S.q.trim()+'”':'');
+  $('#grid').innerHTML=list.length?list.map(card).join(''):`<div class="empty"><p>No ads match these filters.</p><button type="button" class="btn ghost" id="clr">Clear filters</button></div>`;
+  $('#chips').innerHTML=[{id:'all',name:'All'},...CATS].map(c=>({...c,n:c.id==='all'?all.length:all.filter(a=>a.cat===c.id).length})).filter(c=>c.id==='all'||c.n||S.cat===c.id).map(c=>`<button type="button" data-cat="${c.id}" aria-pressed="${S.cat===c.id}">${esc(c.name)}<b>${c.n}</b></button>`).join('');
+  $('#hc').value=S.cat;
+}
+
+const rail=$('#rail');
+const fIdx=()=>Math.round(rail.scrollLeft/Math.max(1,rail.clientWidth));
+const fPos=()=>{const n=rail.children.length;$('#fpos').textContent=n>1?(Math.min(n,fIdx()+1))+' / '+n:'';$('#fprev').hidden=$('#fnext').hidden=n<2};
+const fGo=i=>{const n=rail.children.length;if(!n)return;i=(i+n)%n;rail.scrollTo({left:i*rail.clientWidth,behavior:reduce?'auto':'smooth'})};
+function renderFeat(){
+  const all=pool();
+  let f=all.filter(a=>a.plan==='featured');
+  if(!f.length)f=all.filter(a=>a.plan==='boost');
+  if(!f.length)f=all;
+  f=f.sort((a,b)=>b.created-a.created).slice(0,8);
+  rail.innerHTML=f.map(a=>`<article class="slide">${picHTML(a)}<div class="body">${tagsRow(a)}<h3><button type="button" class="open" data-id="${esc(a.id)}">${esc(a.title)}</button></h3><div class="row sp"><span class="price">${esc(money(a))}</span><span class="meta">${esc(a.loc||catOf(a.cat).name)}</span></div></div></article>`).join('');
+  fPos();
+}
+
+function renderNote(){
+  const m=[];
+  const loading=S.mode==='pending'||(S.mode==='db'&&!S.loaded&&!S.slow&&!S.err);
+  if(loading)m.push('Loading saved ads…');
+  else if(!S.ads.length)m.push('These are example listings that show how the board looks. They disappear once the first real ad is posted.');
+  if(S.mode==='local')m.push(canStore?'Preview mode: ads you post are saved in this browser only.':'Preview mode: ads you post last until you close this page.');
+  if(S.slow)m.push('Saved ads can’t be reached yet, so this list may be out of date.');
+  if(S.err)m.push('Saved ads can’t be reached right now.');
+  const n=$('#note');n.hidden=!m.length;n.textContent=m.join(' ');
+}
+const render=()=>{renderGrid();renderFeat();renderNote()};
+
+function openAd(id){
+  const a=pool().find(x=>x.id===id);if(!a)return;
+  cur=a;
+  const own=!a.sample&&mine.includes(a.id);
+  let digits=a.phone.replace(/\D/g,'');
+  if(/^0\d{9}$/.test(digits))digits='233'+digits.slice(1);
+  const contact=a.sample?'<p>This is an example listing, so there’s no real seller to contact.</p>':
+    `<p class="big">${esc(a.phone)}</p><div class="acts">${digits.length>=7?`<a class="btn" href="https://wa.me/${digits}" target="_blank" rel="noopener">WhatsApp</a>`:''}<a class="btn ghost" href="tel:${esc(a.phone.replace(/[^\d+]/g,''))}">Call</a><button type="button" class="btn ghost" id="cp">Copy number</button></div>${a.email?`<p>Email: <a href="mailto:${esc(a.email)}">${esc(a.email)}</a></p>`:''}`;
+  $('#adBody').innerHTML=`<div class="dh"><div class="tags">${tagHTML(a)}<span class="tag">${esc(catOf(a.cat).name)}</span></div><button type="button" class="x" data-close aria-label="Close">×</button></div>
+  <div class="adv">${picHTML(a)}<div class="info"><h2 id="adT">${esc(a.title)}</h2><div class="price">${esc(money(a))}</div><div class="meta">${esc([a.loc,'Posted '+ago(a.created)].filter(Boolean).join(' · '))}</div>${a.desc?`<p class="desc">${esc(a.desc)}</p>`:''}
+  <div class="seller"><p><span class="meta">Sold by</span><br><b>${esc(a.seller||'Seller')}</b></p>${contact}</div>
+  <p class="tip">Meet somewhere public and check the item before you pay.</p>
+  ${own?'<div class="acts"><button type="button" class="btn ghost" id="ed">Edit ad</button><button type="button" class="btn ghost" id="rm">Remove ad</button></div>':''}</div></div>`;
+  const d=$('#dAd');if(!d.open)d.showModal();
+}
+
+const pf=$('#pf');
+const val=k=>$('#f-'+k).value.trim();
+const readForm=()=>({title:val('title'),cat:val('cat'),price:parseFloat(val('price'))||0,cur:val('cur'),loc:val('loc'),desc:val('desc'),seller:val('seller'),phone:val('phone'),email:val('email'),plan:(pf.querySelector('[name=plan]:checked')||{}).value||'free'});
+function setPhoto(p){
+  photo=p||'';const im=$('#f-prev');im.hidden=!photo;
+  if(photo)im.src=photo;else im.removeAttribute('src');
+  $('#f-rm').hidden=!photo;$('#f-pick').textContent=photo?'Change photo':'Choose photo';
+}
+function openPost(a,plan){
+  editing=a||null;
+  pf.reset();$('#f-err').textContent='';
+  const d=a||LS.get('adspace-draft',{})||{};
+  for(const k of ['title','cat','price','cur','loc','desc','seller','phone','email']){
+    const v=k==='price'?(d.price>0?d.price:''):d[k];
+    if(v!=null&&v!==undefined)$('#f-'+k).value=v;
+  }
+  if(!$('#f-cur').value)$('#f-cur').value='GHS';
+  if(!$('#f-cat').value)$('#f-cat').value='fashion';
+  const p=plan||d.plan||'free';
+  const r=$('#f-plan-'+(PLAN_IDS.includes(p)?p:'free'));if(r)r.checked=true;
+  setPhoto(a?a.photo:'');
+  $('#postT').textContent=a?'Edit your ad':'Post an ad';
+  $('#f-go').textContent=a?'Save changes':'Publish ad';
+  $('#dPost').showModal();
+}
+
+async function shrink(file){
+  const url=URL.createObjectURL(file);
+  try{
+    const img=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=url});
+    const k=Math.min(1,900/Math.max(img.naturalWidth,img.naturalHeight));
+    const cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(img.naturalWidth*k));cv.height=Math.max(1,Math.round(img.naturalHeight*k));
+    const ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);ctx.drawImage(img,0,0,cv.width,cv.height);
+    let q=.82,out=cv.toDataURL('image/jpeg',q);
+    while(out.length>180000&&q>.35){q-=.12;out=cv.toDataURL('image/jpeg',q)}
+    return out;
+  }finally{URL.revokeObjectURL(url)}
+}
+
+async function save(id,ad){
+  if(S.mode==='pending')throw{code:'pending'};
+  if(S.mode==='db'){
+    const ref=id?db.collection('ads').doc(id):db.collection('ads').doc();
+    try{await ref.set(ad)}catch(e){if(e&&e.code==='unavailable'){await wait(400+Math.random()*800);await ref.set(ad)}else throw e}
+    return ref.id;
+  }
+  const list=loadLocal().slice();
+  const nid=id||'l'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  const row={...ad,id:nid},i=list.findIndex(x=>x.id===nid);
+  if(i>=0)list[i]=row;else list.push(row);
+  if(!saveLocal(list))throw{code:'local_full'};
+  S.ads=list.map(x=>clean(x.id,x));
+  return nid;
+}
+async function removeAd(a){
+  if(S.mode==='pending')throw{code:'pending'};
+  if(S.mode==='db'){await db.collection('ads').doc(a.id).delete();return}
+  const list=loadLocal().filter(x=>x.id!==a.id);
+  saveLocal(list);S.ads=list.map(x=>clean(x.id,x));
+}
+const errMsg=e=>({invalid_argument:'This board only takes ads from people the owner has invited to post. Ask the owner for Contributor access.',quota_exceeded:'The board is full, so new ads can’t be saved right now.',pending:'Still connecting to the board. Try again in a moment.',local_full:'This browser’s storage is full. Try a smaller photo.'})[e&&e.code]||'That didn’t save. Try again in a moment.';
+
+let tt;
+function toast(msg,label,fn){
+  const t=$('#toast');t.textContent='';
+  const s=document.createElement('span');s.textContent=msg;t.append(s);
+  if(label){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{t.classList.remove('on');fn()};t.append(b)}
+  t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),label?8000:3500);
+}
+
+document.addEventListener('click',async e=>{
+  const el=e.target;
+  if(el.tagName==='DIALOG'){el.close();return}
+  const o=el.closest('.open');if(o){openAd(o.dataset.id);return}
+  const p=el.closest('[data-post]');if(p){openPost(null,p.dataset.plan);return}
+  if(el.closest('[data-close]')){el.closest('dialog').close();return}
+  const c=el.closest('[data-cat]');
+  if(c){S.cat=c.dataset.cat;renderGrid();if(c.closest('#quick'))$('#browse').scrollIntoView();return}
+  if(el.closest('#clr')){S.q='';S.cat='all';$('#find').value='';$('#hq').value='';renderGrid();return}
+  if(el.closest('#cp')&&cur){try{await navigator.clipboard.writeText(cur.phone);toast('Number copied')}catch(err){toast('Couldn’t copy. Select the number instead.')}return}
+  if(el.closest('#ed')&&cur){const a=cur;$('#dAd').close();openPost(a);return}
+  const rm=el.closest('#rm');
+  if(rm&&cur){
+    if(!rm.dataset.sure){rm.dataset.sure='1';rm.textContent='Click again to remove';return}
+    const a=cur;rm.disabled=true;
+    try{
+      await removeAd(a);$('#dAd').close();render();
+      const {id,sample,...body}=a;
+      toast('Ad removed','Undo',async()=>{try{await save(id,body);render();toast('Ad restored')}catch(err){toast(errMsg(err))}});
+    }catch(err){rm.disabled=false;toast(errMsg(err))}
+  }
+});
+
+$('#hs').addEventListener('submit',e=>{e.preventDefault();S.q=$('#hq').value;S.cat=$('#hc').value;$('#find').value=S.q;renderGrid();$('#browse').scrollIntoView()});
+$('#find').addEventListener('input',e=>{S.q=e.target.value;renderGrid()});
+$('#sort').addEventListener('change',e=>{S.sort=e.target.value;LS.set('adspace-sort',S.sort);renderGrid()});
+$('#fprev').addEventListener('click',()=>fGo(fIdx()-1));
+$('#fnext').addEventListener('click',()=>fGo(fIdx()+1));
+rail.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'){e.preventDefault();fGo(fIdx()-1)}else if(e.key==='ArrowRight'){e.preventDefault();fGo(fIdx()+1)}});
+rail.addEventListener('scroll',fPos,{passive:true});
+$('#f-pick').addEventListener('click',()=>$('#f-photo').click());
+$('#f-rm').addEventListener('click',()=>setPhoto(''));
+$('#f-photo').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{setPhoto(await shrink(f));$('#f-err').textContent=''}catch(err){$('#f-err').textContent='That photo couldn’t be read. Try a JPEG or PNG.'}
+});
+pf.addEventListener('input',e=>{if(!editing&&e.target.type!=='file')LS.set('adspace-draft',readForm())});
+pf.addEventListener('submit',async e=>{
+  e.preventDefault();
+  const d=readForm();
+  if(!d.title||!d.seller||!d.phone){$('#f-err').textContent='Add a title, your name and a phone number.';return}
+  const was=editing,ad={...d,photo,created:was?was.created:Date.now()};
+  const go=$('#f-go');go.disabled=true;go.textContent='Saving…';$('#f-err').textContent='';
+  try{
+    const id=await save(was?was.id:null,ad);
+    if(!mine.includes(id)){mine.push(id);LS.set('adspace-mine',mine)}
+    if(!was)LS.set('adspace-draft',{seller:d.seller,phone:d.phone,email:d.email,loc:d.loc,cur:d.cur});
+    $('#dPost').close();
+    S.cat='all';S.q='';$('#find').value='';$('#hq').value='';
+    render();
+    toast(was?'Changes saved':'Your ad is live');
+  }catch(err){$('#f-err').textContent=errMsg(err)}
+  finally{go.disabled=false;go.textContent=was?'Save changes':'Publish ad'}
+});
+
+function goLocal(){S.mode='local';S.ads=loadLocal().map(x=>clean(x.id,x));render()}
+
+function start(){
+  const opts=a=>a.map(([v,t])=>`<option value="${v}">${esc(t)}</option>`).join('');
+  $('#f-cat').innerHTML=opts(CATS.map(c=>[c.id,c.name]));
+  $('#hc').innerHTML='<option value="all">All categories</option>'+opts(CATS.map(c=>[c.id,c.name]));
+  $('#f-cur').innerHTML=opts(CURS.map(c=>[c,c]));
+  $('#f-plans').innerHTML=PLANS.map(p=>`<label><input type="radio" name="plan" value="${p.id}" id="f-plan-${p.id}"${p.id==='free'?' checked':''}><span><b>${p.name}</b><small>${p.price}${p.per?' '+p.per:''}</small></span></label>`).join('');
+  $('#tiers').innerHTML=PLANS.map(p=>`<div class="tier${p.id==='featured'?' hot':''}"><h3>${p.name}</h3><div class="amt">${p.price}${p.per?` <small>${p.per}</small>`:''}</div><ul>${p.pts.map(x=>`<li>${x}</li>`).join('')}</ul><button type="button" class="btn${p.id==='featured'?'':' ghost'}" data-post data-plan="${p.id}">${p.cta}</button></div>`).join('');
+  $('#quick').innerHTML=CATS.slice(0,6).map(c=>`<button type="button" data-cat="${c.id}">${esc(c.name)}</button>`).join('');
+  const s=LS.get('adspace-sort','promoted');S.sort=['promoted','newest','low','high'].includes(s)?s:'promoted';$('#sort').value=S.sort;
+  render();
+  if(S.mode==='local'){goLocal();return}
+  const timer=setTimeout(()=>{if(!S.loaded){S.slow=true;renderNote()}},10000);
+  window.claude.use('db').then(d=>{
+    if(!d){clearTimeout(timer);S.slow=false;goLocal();return}
+    db=d;S.mode='db';renderNote();
+    db.collection('ads').orderBy('created','desc').limit(500).onSnapshot(snap=>{
+      S.ads=snap.docs.map(x=>clean(x.id,x.data()||{}));
+      if(!snap.metadata.fromCache){clearTimeout(timer);S.slow=false;S.loaded=true}
+      render();
+    },()=>{clearTimeout(timer);S.slow=false;S.err=true;renderNote()});
+  },()=>{clearTimeout(timer);S.slow=false;goLocal()});
+}
+start();
+}
+</script>
+</body>
+</html>
