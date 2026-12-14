@@ -332,8 +332,12 @@ pf.addEventListener('submit', async e => {
     $('#dPost').close();
     S.cat = 'all'; S.q = ''; $('#find').value = ''; $('#hq').value = '';
     await refreshAll();
-    if (!was && d.plan !== 'free') openPay(fromRow(saved), d.plan);
-    else toast(was ? 'Changes saved' : 'Your ad is live');
+    if (was) toast('Changes saved');
+    else {
+      const ad = fromRow(saved);
+      // Paid plan: payment details first; the share screen opens when that window closes.
+      if (d.plan !== 'free') { shareNext = ad; openPay(ad, d.plan); } else openShare(ad);
+    }
   } catch (err) {
     console.error(err);
     if (newPath) api.unlink(newPath);
@@ -351,6 +355,25 @@ $('#f-photo').addEventListener('change', async e => {
   try { const p = await shrink(f); setPhoto({ preview: p.dataUrl, blob: p.blob, dataUrl: p.dataUrl }); $('#f-err').textContent = ''; }
   catch (err) { $('#f-err').textContent = 'That photo couldn’t be read. Try a JPEG or PNG.'; }
 });
+
+/* ---------- Sharing an ad (shown right after posting, and from My ads) ---------- */
+let shareAd = null, shareNext = null;
+const shareText = a => `For sale on A83: ${a.title} – ${money(a)}${where(a) ? ' (' + where(a) + ')' : ''}. See photos and contact me here: ${SITE}#ad-${a.id}`;
+function openShare(a, fresh = true) {
+  shareAd = a;
+  $('#shareBody').innerHTML = `<div class="dh"><h2 id="shareT">${fresh ? 'Your ad is live' : 'Share your ad'}</h2><button type="button" class="x" data-close aria-label="Close">×</button></div>
+  <div class="shr">${picHTML(a, 'th')}<div><h3>${esc(a.title)}</h3><div class="price">${esc(money(a))}</div><div class="meta">${esc(where(a))}</div></div></div>
+  <p>${fresh ? 'Now get it seen. ' : ''}Every share brings buyers to your ad. Post it on your <b>WhatsApp Status</b> and in your groups.</p>
+  <div class="stack">
+    <a class="btn" href="${esc('https://wa.me/?text=' + encodeURIComponent(shareText(a)))}" target="_blank" rel="noopener">Share on WhatsApp</a>
+    ${navigator.share ? '<button type="button" class="btn ghost" id="sh-more">More apps: Facebook, Instagram, SMS…</button>' : ''}
+    <button type="button" class="btn ghost" id="sh-copy">Copy link</button>
+  </div>
+  <p class="tip">For your Status: tap Share on WhatsApp, then choose <b>My status</b> at the top of the list.</p>
+  <button type="button" class="link" data-close>${fresh ? 'Done, take me to the ads' : 'Close'}</button>`;
+  $('#dShare').showModal();
+}
+$('#dPay').addEventListener('close', () => { if (shareNext) { const a = shareNext; shareNext = null; openShare(a); } });
 
 /* ---------- Paying for Boost / Featured ---------- */
 function openPay(a, plan) {
@@ -384,6 +407,7 @@ function renderMine() {
   $('#m-list').innerHTML = S.mine.length ? S.mine.map(a => `<div class="r">${picHTML(a, 'th')}<div><h3>${esc(a.title)}</h3><div class="meta">${esc(money(a))} · ${esc(ago(a.created))}</div>${statusTags(a)}</div><div class="acts">
     <button type="button" class="btn ghost sm" data-act="view" data-id="${esc(a.id)}">View</button>
     <button type="button" class="btn ghost sm" data-act="edit" data-id="${esc(a.id)}">Edit</button>
+    ${!a.hidden ? `<button type="button" class="btn ghost sm" data-act="share" data-id="${esc(a.id)}">Share</button>` : ''}
     ${a.plan === 'free' && !a.req && !a.hidden ? `<button type="button" class="btn ghost sm" data-act="req-boost" data-id="${esc(a.id)}">Boost</button><button type="button" class="btn sm" data-act="req-featured" data-id="${esc(a.id)}">Feature</button>` : ''}
     ${a.plan !== 'free' && !a.req && !a.hidden ? `<button type="button" class="btn sm" data-act="req-${a.plan}" data-id="${esc(a.id)}">Renew ${esc(PLAN_NAME[a.plan])}</button>` : ''}
     ${a.req ? `<button type="button" class="btn ghost sm" data-act="pay" data-id="${esc(a.id)}">How to pay</button>` : ''}
@@ -524,6 +548,7 @@ async function act(b) {
   if (k === 'view') { openAd(a.id); return; }
   if (k === 'edit') { if ($('#dAd').open) $('#dAd').close(); openPost(a); return; }
   if (k === 'pay') { openPay(a, a.req); return; }
+  if (k === 'share') { openShare(a, false); return; }
   if (k === 'del' && !b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tap again to delete'; return; }
   b.disabled = true;
   try {
@@ -569,6 +594,8 @@ document.addEventListener('click', e => {
   if (el.closest('#retry')) { S.loading = true; render(); loadAds(); return; }
   if (el.closest('#cp') && cur) { copy(cur.phone, 'Number copied'); return; }
   if (el.closest('#cl') && cur) { copy(SITE + '#ad-' + cur.id, 'Link copied'); return; }
+  if (el.closest('#sh-copy') && shareAd) { copy(SITE + '#ad-' + shareAd.id, 'Link copied. Paste it anywhere.'); return; }
+  if (el.closest('#sh-more') && shareAd) { navigator.share({ title: shareAd.title + ' on A83', text: shareText(shareAd) }).catch(() => {}); return; }
 });
 $('#dAd').addEventListener('close', clearHash);
 window.addEventListener('hashchange', route);
