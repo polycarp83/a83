@@ -16,7 +16,7 @@ const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toStrin
 const HAS_KEYS = !!(CFG.supabaseUrl && CFG.supabaseKey);
 const LIVE = HAS_KEYS && !!(window.supabase && window.supabase.createClient);
 const sb = LIVE ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey) : null;
-const PRICES = { boost: +(CFG.prices && CFG.prices.boost) || 30, featured: +(CFG.prices && CFG.prices.featured) || 100 };
+const PRICES = { boost: +(CFG.prices && CFG.prices.boost) || 50, featured: +(CFG.prices && CFG.prices.featured) || 100 };
 const DAYS = +CFG.planDays || 7;
 
 const REGIONS = ['Greater Accra','Ashanti','Central','Eastern','Western','Western North','Volta','Oti','Northern','Savannah','North East','Upper East','Upper West','Bono','Bono East','Ahafo'];

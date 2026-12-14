@@ -16,7 +16,7 @@ window.A83_CONFIG = {
   supportWhatsApp: '053 706 0310',  // shown as "WhatsApp A83" in the footer
 
   // Weekly prices in cedis for paid plans:
-  prices: { boost: 30, featured: 100 },
+  prices: { boost: 50, featured: 100 },
 
   // How many days a paid plan lasts once you switch it on:
   planDays: 7

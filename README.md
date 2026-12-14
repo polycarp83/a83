@@ -44,7 +44,7 @@ supabaseKey: 'paste-the-anon-or-publishable-key-here',
 momoName: 'A83 Ventures',        // the name on your Mobile Money account
 momoNumber: '024 123 4567',      // where sellers send Boost/Featured payments
 supportWhatsApp: '024 123 4567', // optional, shown in the footer
-prices: { boost: 30, featured: 100 },  // cedis per week; change as you like
+prices: { boost: 50, featured: 100 },  // cedis per week; change as you like
 ```
 
 Save the file. The anon/publishable key is designed to be public, so it's safe on the website.
