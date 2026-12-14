@@ -10,7 +10,7 @@ window.A83_CONFIG = {
 
   // How sellers pay you for Boost and Featured (Mobile Money):
   momoName: '',         // e.g. 'A83 Ventures'
-  momoNumber: '',       // e.g. '024 123 4567'
+  momoNumber: '053 706 0310',
 
   // Your support WhatsApp number, shown in the footer (optional):
   supportWhatsApp: '',  // e.g. '024 123 4567'
