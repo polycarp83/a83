@@ -355,10 +355,16 @@ $('#f-photo').addEventListener('change', async e => {
 /* ---------- Paying for Boost / Featured ---------- */
 function openPay(a, plan) {
   const price = PRICES[plan], name = PLAN_NAME[plan];
+  // Renewing: the same plan is still running, so the new days are added after it ends.
+  const renew = a.plan === plan && a.until > Date.now();
+  const after = renew
+    ? `We’ll add ${DAYS} more days as soon as the payment arrives, so your ad stays ${esc(name)} until at least ${esc(day(a.until + DAYS * 864e5))}. You won’t lose the days you have left.`
+    : `We’ll switch on ${esc(name)} for ${DAYS} days as soon as the payment arrives. You’ll see it under My ads.`;
   const how = CFG.momoNumber
-    ? `<div class="paybox"><span>Send by Mobile Money</span><b>${esc(cedis(price))}</b><span>to ${esc(CFG.momoName || 'A83')}, ${esc(CFG.momoNumber)}</span><span>Reference: <b>${esc(ref(a))}</b></span></div><p>We’ll switch on ${esc(name)} for ${DAYS} days as soon as the payment arrives. You’ll see it under My ads.</p>`
-    : `<div class="paybox"><span>${esc(name)} for ${DAYS} days</span><b>${esc(cedis(price))}</b><span>Reference: <b>${esc(ref(a))}</b></span></div><p>A83 will contact you on ${esc(a.phone)} with payment details, and switch on ${esc(name)} once payment arrives.</p>`;
-  $('#payBody').innerHTML = `<div class="dh"><h2 id="payT">Switch on ${esc(name)}</h2><button type="button" class="x" data-close aria-label="Close">×</button></div><p>Your ad “${esc(a.title)}” is live now as a free listing.</p>${how}<button type="button" class="btn" data-close>Done</button>`;
+    ? `<div class="paybox"><span>Send by Mobile Money</span><b>${esc(cedis(price))}</b><span>to ${esc(CFG.momoName || 'A83')}, ${esc(CFG.momoNumber)}</span><span>Reference: <b>${esc(ref(a))}</b></span></div><p>${after}</p>`
+    : `<div class="paybox"><span>${esc(name)} for ${DAYS} ${renew ? 'more ' : ''}days</span><b>${esc(cedis(price))}</b><span>Reference: <b>${esc(ref(a))}</b></span></div><p>A83 will contact you on ${esc(a.phone)} with payment details, and ${renew ? `add ${DAYS} more days to ${esc(name)}` : `switch on ${esc(name)}`} once payment arrives.</p>`;
+  const intro = renew ? `Your ad “${esc(a.title)}” is ${esc(name)} until ${esc(day(a.until))}.` : `Your ad “${esc(a.title)}” is live now as a free listing.`;
+  $('#payBody').innerHTML = `<div class="dh"><h2 id="payT">${renew ? 'Renew' : 'Switch on'} ${esc(name)}</h2><button type="button" class="x" data-close aria-label="Close">×</button></div><p>${intro}</p>${how}<button type="button" class="btn" data-close>Done</button>`;
   $('#dPay').showModal();
 }
 
@@ -367,7 +373,7 @@ function statusTags(a) {
   const t = [];
   if (a.hidden) t.push('<span class="tag tw">Hidden by A83</span>');
   if (a.plan !== 'free') t.push(`<span class="tag ${a.plan === 'featured' ? 'tf' : 'tb'}">${PLAN_NAME[a.plan]}${a.until ? ' until ' + esc(day(a.until)) : ''}</span>`);
-  if (a.req) t.push(`<span class="tag">${PLAN_NAME[a.req]} requested</span>`);
+  if (a.req) t.push(`<span class="tag">${PLAN_NAME[a.req]} ${a.req === a.plan ? 'renewal ' : ''}requested</span>`);
   if (!t.length) t.push('<span class="tag">Live · free</span>');
   return `<div class="tags">${t.join('')}</div>`;
 }
@@ -379,6 +385,7 @@ function renderMine() {
     <button type="button" class="btn ghost sm" data-act="view" data-id="${esc(a.id)}">View</button>
     <button type="button" class="btn ghost sm" data-act="edit" data-id="${esc(a.id)}">Edit</button>
     ${a.plan === 'free' && !a.req && !a.hidden ? `<button type="button" class="btn ghost sm" data-act="req-boost" data-id="${esc(a.id)}">Boost</button><button type="button" class="btn sm" data-act="req-featured" data-id="${esc(a.id)}">Feature</button>` : ''}
+    ${a.plan !== 'free' && !a.req && !a.hidden ? `<button type="button" class="btn sm" data-act="req-${a.plan}" data-id="${esc(a.id)}">Renew ${esc(PLAN_NAME[a.plan])}</button>` : ''}
     ${a.req ? `<button type="button" class="btn ghost sm" data-act="pay" data-id="${esc(a.id)}">How to pay</button>` : ''}
     <button type="button" class="btn ghost sm" data-act="del" data-id="${esc(a.id)}">Delete</button></div></div>`).join('')
     : '<div class="empty"><p>You haven’t posted any ads yet.</p><button type="button" class="btn" data-post>Post an ad</button></div>';
