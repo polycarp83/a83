@@ -37,7 +37,7 @@ const waDigits = p => { let d = String(p || '').replace(/\D/g, ''); if (/^0\d{9}
 const ref = a => 'A83-' + a.id.replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase();
 
 /* ---------- Drawings used when an ad has no photo ---------- */
-const TONES = [{ bg: '#00a86b', c: '#ffd6e0' }, { bg: '#ffd6e0', c: '#00a86b' }, { bg: '#e9ece8', c: '#00a86b' }];
+const TONES = [{ bg: '#e7f0e6', c: '#2f7d3f' }, { bg: '#f4eedf', c: '#c99a3f' }, { bg: '#eeefe9', c: '#2f7d3f' }];
 const tone = id => { let h = 7; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return TONES[h % 3]; };
 const K = 'stroke="#111" stroke-width="3" stroke-linejoin="round"';
 const SH = (rx, cy) => `<ellipse cx="100" cy="${cy || 132}" rx="${rx}" ry="6" fill="#000" opacity=".18"/>`;
