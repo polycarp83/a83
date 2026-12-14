@@ -154,6 +154,50 @@ create policy "A83 sellers delete own photos" on storage.objects
   using (bucket_id = 'ad-photos' and ((storage.foldername(name))[1] = auth.uid()::text or public.is_admin()));
 
 
+-- ---------------------------------------------------------------------
+-- 5. Visitor counts: anonymous. No cookies, names, phone numbers or IP
+--    addresses are stored, only what happened, to which ad, and when.
+--    Visitors can add a count but never read one; admins see totals
+--    in the website's Admin panel (Visitors).
+-- ---------------------------------------------------------------------
+create table if not exists public.events (
+  id    uuid primary key default gen_random_uuid(),
+  at    timestamptz not null default now(),
+  kind  text not null check (kind in ('visit','view','contact')),
+  ad_id uuid references public.ads (id) on delete set null
+);
+create index if not exists events_at_idx on public.events (at);
+alter table public.events enable row level security;
+
+-- Visitors may only fill in "kind" and "ad_id"; the time is always now.
+revoke all on public.events from anon, authenticated;
+grant insert (kind, ad_id) on public.events to anon, authenticated;
+
+drop policy if exists "Anyone can add a visitor count" on public.events;
+create policy "Anyone can add a visitor count" on public.events
+  for insert to anon, authenticated with check (true);
+
+create or replace function public.visit_stats(days int default 30)
+returns table (day date, visits bigint, views bigint, contacts bigint)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select (e.at at time zone 'Africa/Accra')::date,
+         count(*) filter (where e.kind = 'visit'),
+         count(*) filter (where e.kind = 'view'),
+         count(*) filter (where e.kind = 'contact')
+  from public.events e
+  where public.is_admin()
+    and e.at > now() - make_interval(days => least(greatest(days, 1), 366))
+  group by 1
+  order by 1 desc;
+$$;
+revoke execute on function public.visit_stats(int) from public, anon;
+grant execute on function public.visit_stats(int) to authenticated;
+
+
 -- =====================================================================
 -- MAKE YOURSELF AN ADMIN
 -- 1. Create your account on the website first (Sign in → Create account).

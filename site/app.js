@@ -220,6 +220,20 @@ async function refreshAdmin() {
 }
 const refreshAll = () => Promise.all([loadAds(), refreshMine(), $('#dAdmin').open ? refreshAdmin() : null]);
 
+/* ---------- Visitor counts (anonymous; admins aren't counted) ---------- */
+const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+function track(kind, adId) {
+  if (!LIVE || S.admin) return;
+  sb.from('events').insert(adId ? { kind, ad_id: adId } : { kind })
+    .then(({ error }) => { if (error) console.warn('Visitor count not saved:', error.message); }, () => {});
+}
+function trackVisit() {
+  const today = ymd(new Date());
+  if (LS.get('a83-day', '') === today) return; // each phone or computer counts once a day
+  LS.set('a83-day', today);
+  track('visit');
+}
+
 /* ---------- Ad details ---------- */
 function clearHash() { if (/^#ad-/.test(location.hash)) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} } }
 async function openAd(id, setHash = true) {
@@ -239,6 +253,7 @@ async function openAd(id, setHash = true) {
   ${own ? `<div class="acts"><button type="button" class="btn ghost" data-act="edit" data-id="${esc(a.id)}">Edit ad</button><button type="button" class="btn ghost" data-act="del" data-id="${esc(a.id)}">Delete ad</button></div>` : ''}</div></div>`;
   if (setHash) { try { history.replaceState(null, '', '#ad-' + a.id); } catch (e) {} }
   if (!$('#dAd').open) $('#dAd').showModal();
+  if (!own && !a.sample) track('view', a.id);
 }
 function route() { const m = location.hash.match(/^#ad-([A-Za-z0-9-]{1,64})$/); if (m) openAd(m[1], false); }
 
@@ -371,12 +386,39 @@ function renderMine() {
 async function openMine() { renderMine(); if (!$('#dMine').open) $('#dMine').showModal(); await refreshMine(); }
 
 /* ---------- Admin ---------- */
+async function loadStats() {
+  S.stats = null; S.statsErr = '';
+  if (LIVE) {
+    try { const { data, error } = await sb.rpc('visit_stats', { days: 30 }); if (error) throw error; S.stats = data || []; }
+    catch (e) { console.error(e); S.statsErr = 'Visitor numbers couldn’t load. Check your connection and try again.'; }
+  }
+  if (S.admView === 'stats') renderAdmin();
+}
+function statsHTML() {
+  if (!LIVE) return '<div class="empty"><p>Visitor numbers appear once A83 is connected to its database.</p></div>';
+  if (S.statsErr) return `<div class="empty"><p>${esc(S.statsErr)}</p></div>`;
+  if (!S.stats) return '<div class="empty"><p>Loading visitor numbers…</p></div>';
+  const by = {}; S.stats.forEach(r => { by[String(r.day)] = { v: +r.visits || 0, a: +r.views || 0, c: +r.contacts || 0 }; });
+  const days = []; const d = new Date();
+  for (let i = 0; i < 30; i++) { const k = ymd(d); days.push({ k, d: new Date(d), ...(by[k] || { v: 0, a: 0, c: 0 }) }); d.setDate(d.getDate() - 1); }
+  const sum = (n, f) => days.slice(0, n).reduce((t, x) => t + x[f], 0);
+  const n = x => x.toLocaleString('en-GB');
+  const top = Math.max(1, ...days.slice(0, 14).map(x => x.v));
+  return `<div class="stats">
+    <div><b>${n(sum(7, 'v'))}</b><span>visitors</span></div>
+    <div><b>${n(sum(7, 'a'))}</b><span>ad views</span></div>
+    <div><b>${n(sum(7, 'c'))}</b><span>WhatsApp and call taps</span></div></div>
+  <p class="meta">Last 7 days. Last 30 days: ${n(sum(30, 'v'))} visitors, ${n(sum(30, 'a'))} ad views, ${n(sum(30, 'c'))} taps. Each phone or computer counts once a day; your own visits as admin aren’t counted.</p>
+  <div class="days">${days.slice(0, 14).map(x => `<div class="dr"><span>${esc(x.d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }))}</span><div class="dt"><i style="width:${(x.v / top * 100).toFixed(1)}%"></i></div><span>${n(x.v)} visitors · ${n(x.a)} views · ${n(x.c)} taps</span></div>`).join('')}</div>`;
+}
 function renderAdmin() {
+  document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === S.admView)));
+  $('#adm-q').hidden = S.admView === 'stats';
+  if (S.admView === 'stats') { $('#adm-list').innerHTML = statsHTML(); return; }
   const q = $('#adm-q').value.trim().toLowerCase();
   let list = S.admAds;
   if (S.admView === 'req') list = list.filter(a => a.req);
   if (q) list = list.filter(a => [a.title, a.seller, a.phone, a.region, a.loc].join(' ').toLowerCase().includes(q));
-  document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === S.admView)));
   const nReq = S.admAds.filter(a => a.req).length;
   document.querySelector('[data-view=req]').textContent = 'Plan requests (' + nReq + ')';
   $('#adm-list').innerHTML = list.length ? list.map(a => `<div class="r">${picHTML(a, 'th')}<div><h3>${esc(a.title)}</h3><div class="meta">${esc(a.seller)} · ${esc(a.phone)} · ${esc(where(a))} · ${esc(ago(a.created))}</div>${statusTags(a)}${a.req ? `<p class="meta">Payment reference: <b>${esc(ref(a))}</b> · ${esc(cedis(PRICES[a.req]))}</p>` : ''}</div><div class="acts">
@@ -505,13 +547,14 @@ async function act(b) {
 document.addEventListener('click', e => {
   const el = e.target;
   if (el.tagName === 'DIALOG') { el.close(); return; }
+  if (cur && el.closest('#adBody .seller a, #cp') && cur.uid !== myId()) track('contact', cur.id);
   const o = el.closest('.open'); if (o) { openAd(o.dataset.id); return; }
   const p = el.closest('[data-post]'); if (p) { const plan = p.dataset.plan; needAccount(() => openPost(null, plan), 'Sign in or create a free account to post your ad.'); return; }
   if (el.closest('[data-close]')) { el.closest('dialog').close(); return; }
   const c = el.closest('[data-cat]'); if (c) { S.cat = c.dataset.cat; renderGrid(); if (c.closest('#quick')) $('#browse').scrollIntoView(); return; }
   const a = el.closest('[data-act]'); if (a) { act(a); return; }
   const m = el.closest('[data-mode]'); if (m) { setAuthMode(m.dataset.mode); return; }
-  const v = el.closest('[data-view]'); if (v) { S.admView = v.dataset.view; renderAdmin(); return; }
+  const v = el.closest('[data-view]'); if (v) { S.admView = v.dataset.view; renderAdmin(); if (S.admView === 'stats') loadStats(); return; }
   if (el.closest('#acct')) { if (LIVE && !S.user) openAuth('in'); else openMine(); return; }
   if (el.closest('#m-out')) { sb.auth.signOut().then(() => toast('Signed out')); return; }
   if (el.closest('#m-admin')) { openAdmin(); return; }
@@ -561,6 +604,7 @@ async function start() {
   if (LIVE) {
     const { data } = await sb.auth.getSession();
     await setUser(data && data.session ? data.session.user : null);
+    trackVisit(); // after sign-in check, so the admin's own visits aren't counted
     sb.auth.onAuthStateChange((ev, session) => {
       setTimeout(() => {
         if (ev === 'PASSWORD_RECOVERY') { $('#np-err').textContent = ''; $('#dPass').showModal(); }
