@@ -13,7 +13,7 @@ window.A83_CONFIG = {
   momoNumber: '053 706 0310',
 
   // Your support WhatsApp number, shown in the footer (optional):
-  supportWhatsApp: '',  // e.g. '024 123 4567'
+  supportWhatsApp: '053 706 0310',  // shown as "WhatsApp A83" in the footer
 
   // Weekly prices in cedis for paid plans:
   prices: { boost: 30, featured: 100 },
