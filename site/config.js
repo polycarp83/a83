@@ -9,7 +9,7 @@ window.A83_CONFIG = {
   supabaseKey: 'sb_publishable_2zzniArwpSpfqMuz8Ufetg_TPZ2dT3J', // publishable key: safe to put on a website
 
   // How sellers pay you for Boost and Featured (Mobile Money):
-  momoName: '',         // e.g. 'A83 Ventures'
+  momoName: 'Polycarp Alphonsus Awortwi-Mensah',
   momoNumber: '053 706 0310',
 
   // Your support WhatsApp number, shown in the footer (optional):
