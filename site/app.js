@@ -678,7 +678,9 @@ function openAuth(m, why) {
    Off until config.js has turnstileSiteKey; Supabase checks the answer once its
    Bot and Abuse Protection is switched on with the matching secret key. */
 const CAP_KEY = String(CFG.turnstileSiteKey || '');
-let capId = null, capToken = '', capLoading = null, capBroken = false; // broken: Cloudflare didn't load or errored
+// capErr: Cloudflare's error code when the check failed on this phone; capNoLoad: its script didn't load;
+// capRetried: we already loaded the check again once after a failure.
+let capId = null, capToken = '', capLoading = null, capNoLoad = false, capErr = '', capRetried = false, capTimer = 0;
 function loadCaptcha() {
   if (window.turnstile) return Promise.resolve(true);
   return capLoading || (capLoading = new Promise(res => {
@@ -688,19 +690,37 @@ function loadCaptcha() {
     document.head.appendChild(sc);
   }));
 }
+// Always draws a fresh check: an old one can stop working while the phone is locked
+// or the page sits in the background, and then it never gives an answer.
 async function showCaptcha() {
   if (!CAP_KEY) return;
-  $('#a-cap').hidden = false;
-  if (capId !== null) { resetCaptcha(); return; }
-  if (!(await loadCaptcha()) || !window.turnstile) { capBroken = true; $('#a-err').textContent = 'The security check couldn’t load. Check your internet connection, then close this window and open it again.'; return; }
+  $('#a-cap').hidden = false; $('#a-recap').hidden = true;
+  capToken = ''; capErr = ''; clearTimeout(capTimer);
+  if (!(await loadCaptcha()) || !window.turnstile) {
+    capNoLoad = true; $('#a-recap').hidden = false;
+    $('#a-err').textContent = 'The security check couldn’t load. Check your internet connection, then tap “Load the security check again”.';
+    return;
+  }
+  capNoLoad = false;
+  if (capId !== null) { try { window.turnstile.remove(capId); } catch (e) {} capId = null; }
   capId = window.turnstile.render('#a-cap', {
     sitekey: CAP_KEY, theme: 'auto', size: 'flexible', language: 'en',
-    callback: t => { capToken = t; capBroken = false; if (/security check/.test($('#a-err').textContent)) $('#a-err').textContent = ''; },
+    callback: t => {
+      capToken = t; capErr = ''; capRetried = false; clearTimeout(capTimer); $('#a-recap').hidden = true;
+      if (/^(Please wait a moment for the security check|The security check had a problem|The security check couldn’t load)/.test($('#a-err').textContent)) $('#a-err').textContent = '';
+    },
     'expired-callback': () => { capToken = ''; },
-    'error-callback': () => { capToken = ''; capBroken = true; }
+    'timeout-callback': () => { capToken = ''; $('#a-recap').hidden = false; },
+    'error-callback': code => { capToken = ''; capErr = String(code || 'unknown'); $('#a-recap').hidden = false; console.warn('Security check error', capErr); return true; }
   });
+  // No tick after 20 seconds: offer to load the check again.
+  capTimer = setTimeout(() => { if (!capToken && $('#dAuth').open) $('#a-recap').hidden = false; }, 20000);
 }
-function resetCaptcha() { capToken = ''; if (capId !== null && window.turnstile) { try { window.turnstile.reset(capId); } catch (e) {} } }
+$('#a-recap').addEventListener('click', () => { $('#a-err').textContent = ''; showCaptcha(); });
+// Coming back to the page (after locking the phone or switching apps) with no valid check: draw a fresh one.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && CAP_KEY && $('#dAuth').open && !capToken) showCaptcha();
+});
 const authErr = e => {
   const m = String((e && e.message) || '');
   if (/Invalid login credentials/i.test(m)) return 'Wrong email or password.';
@@ -709,15 +729,21 @@ const authErr = e => {
   if (/Password should|at least 6/i.test(m)) return 'Use a password of at least 6 characters.';
   if (/rate limit|too many|429/i.test(m)) return 'Too many tries. Please wait a few minutes and try again.';
   if (/Failed to fetch|network/i.test(m)) return 'No connection. Check your internet and try again.';
-  if (/captcha/i.test(m)) return 'The security check didn’t go through. Please wait for it to finish, then try again.';
+  if (/captcha/i.test(m)) return 'The security check didn’t work on this phone' + (capErr ? ' (code ' + capErr + ')' : '') + '. Wait for its tick, then try again. If it keeps failing, try another browser, or switch between Wi-Fi and mobile data.';
   return m ? 'That didn’t work: ' + m : 'That didn’t work. Please try again.';
 };
 $('#af').addEventListener('submit', async e => {
   e.preventDefault();
   if (!LIVE) { $('#a-err').textContent = 'Accounts work once the database is connected (see README.md).'; return; }
   const email = $('#a-email').value.trim(), password = $('#a-pass').value, go = $('#a-go');
-  // Wait for the check while it's working; if Cloudflare is broken, let Supabase decide instead of locking people out.
-  if (CAP_KEY && !capToken && !capBroken) { $('#a-err').textContent = 'Please wait a moment for the security check above to finish (tick its box if it asks), then try again.'; return; }
+  if (CAP_KEY && !capToken) {
+    const broken = capErr || capNoLoad;
+    // Still working on it: wait for the tick.
+    if (!broken) { $('#a-err').textContent = 'Please wait a moment for the security check above to finish (tick its box if it asks), then try again.'; $('#a-recap').hidden = false; return; }
+    // It failed on this phone: load it once more before anything else.
+    if (!capRetried) { capRetried = true; $('#a-err').textContent = 'The security check had a problem' + (capErr ? ' (code ' + capErr + ')' : '') + ', so we’ve loaded it again. Wait for the tick, then try again.'; showCaptcha(); return; }
+    // Failed again: send without it and let Supabase decide, so switching the check off in Supabase still lets people in.
+  }
   const captchaToken = capToken || undefined;
   $('#a-err').textContent = ''; $('#a-ok').textContent = ''; go.disabled = true;
   try {
@@ -735,8 +761,8 @@ $('#af').addEventListener('submit', async e => {
       if (error) throw error;
       $('#a-ok').textContent = 'If there’s an account for that email, a reset link is on its way.';
     }
-  } catch (err) { $('#a-err').textContent = authErr(err); }
-  finally { go.disabled = false; resetCaptcha(); } // each check can be used only once
+  } catch (err) { $('#a-err').textContent = authErr(err); if (CAP_KEY && /captcha/i.test(String(err && err.message))) $('#a-recap').hidden = false; }
+  finally { go.disabled = false; if (CAP_KEY) { capToken = ''; if ($('#dAuth').open) showCaptcha(); } } // each check can be used only once
 });
 $('#npf').addEventListener('submit', async e => {
   e.preventDefault();

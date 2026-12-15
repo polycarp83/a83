@@ -212,6 +212,8 @@ legend{padding:0;margin-bottom:6px}
 .notes{margin:6px 0 0;padding-left:18px;display:grid;gap:4px;font-size:14.5px}
 .cap{min-height:65px}
 .cap[hidden]{display:none}
+#a-recap{font-size:14px;justify-self:start;margin-top:-8px}
+#a-recap[hidden]{display:none}
 .paybox{border:1px solid var(--pine);border-radius:10px;background:var(--pinet);padding:16px 18px;display:grid;gap:4px}
 .paybox b{font-size:22px;color:var(--pine)}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--tint)}
