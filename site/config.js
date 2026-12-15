@@ -15,7 +15,7 @@ window.A83_CONFIG = {
   // Anti-bot check on sign-in and sign-up: the Cloudflare Turnstile "site key"
   // (README, "Anti-bot check"). The site key is public. Its SECRET key goes only
   // into Supabase, never here. Leave empty to switch the check off.
-  turnstileSiteKey: '',
+  turnstileSiteKey: '0x4AAAAAAGwAcCSSbXKx_k0g',
 
   // Your support WhatsApp number, shown in the footer (optional):
   supportWhatsApp: '053 706 0310',  // shown as "WhatsApp A83" in the footer

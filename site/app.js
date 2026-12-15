@@ -678,7 +678,7 @@ function openAuth(m, why) {
    Off until config.js has turnstileSiteKey; Supabase checks the answer once its
    Bot and Abuse Protection is switched on with the matching secret key. */
 const CAP_KEY = String(CFG.turnstileSiteKey || '');
-let capId = null, capToken = '', capLoading = null;
+let capId = null, capToken = '', capLoading = null, capBroken = false; // broken: Cloudflare didn't load or errored
 function loadCaptcha() {
   if (window.turnstile) return Promise.resolve(true);
   return capLoading || (capLoading = new Promise(res => {
@@ -692,12 +692,12 @@ async function showCaptcha() {
   if (!CAP_KEY) return;
   $('#a-cap').hidden = false;
   if (capId !== null) { resetCaptcha(); return; }
-  if (!(await loadCaptcha()) || !window.turnstile) { $('#a-err').textContent = 'The security check couldn’t load. Check your internet, then close this window and try again.'; return; }
+  if (!(await loadCaptcha()) || !window.turnstile) { capBroken = true; $('#a-err').textContent = 'The security check couldn’t load. Check your internet connection, then close this window and open it again.'; return; }
   capId = window.turnstile.render('#a-cap', {
     sitekey: CAP_KEY, theme: 'auto', size: 'flexible', language: 'en',
-    callback: t => { capToken = t; if (/security check/.test($('#a-err').textContent)) $('#a-err').textContent = ''; },
+    callback: t => { capToken = t; capBroken = false; if (/security check/.test($('#a-err').textContent)) $('#a-err').textContent = ''; },
     'expired-callback': () => { capToken = ''; },
-    'error-callback': () => { capToken = ''; }
+    'error-callback': () => { capToken = ''; capBroken = true; }
   });
 }
 function resetCaptcha() { capToken = ''; if (capId !== null && window.turnstile) { try { window.turnstile.reset(capId); } catch (e) {} } }
@@ -716,7 +716,8 @@ $('#af').addEventListener('submit', async e => {
   e.preventDefault();
   if (!LIVE) { $('#a-err').textContent = 'Accounts work once the database is connected (see README.md).'; return; }
   const email = $('#a-email').value.trim(), password = $('#a-pass').value, go = $('#a-go');
-  if (CAP_KEY && !capToken) { $('#a-err').textContent = 'Please wait a moment for the security check above to finish (tick its box if it asks), then try again.'; return; }
+  // Wait for the check while it's working; if Cloudflare is broken, let Supabase decide instead of locking people out.
+  if (CAP_KEY && !capToken && !capBroken) { $('#a-err').textContent = 'Please wait a moment for the security check above to finish (tick its box if it asks), then try again.'; return; }
   const captchaToken = capToken || undefined;
   $('#a-err').textContent = ''; $('#a-ok').textContent = ''; go.disabled = true;
   try {
