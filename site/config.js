@@ -15,9 +15,15 @@ window.A83_CONFIG = {
   // Your support WhatsApp number, shown in the footer (optional):
   supportWhatsApp: '053 706 0310',  // shown as "WhatsApp A83" in the footer
 
-  // Weekly prices in cedis for paid plans:
-  prices: { boost: 50, featured: 100 },
+  // Prices in cedis: Boost and Featured are per week, the Seller plan per month:
+  prices: { boost: 50, featured: 100, seller: 100 },
 
-  // How many days a paid plan lasts once you switch it on:
-  planDays: 7
+  // How many days Boost or Featured lasts once you switch it on:
+  planDays: 7,
+
+  // Ad limits, as the database enforces them (supabase/setup.sql, section 3).
+  // Change them there too if you change them here.
+  freeAds: 5,       // ads a free account can keep at once
+  sellerAds: 30,    // ads on the Seller plan
+  sellerDays: 30    // how long one Seller plan payment lasts
 };

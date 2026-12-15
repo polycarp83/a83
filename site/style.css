@@ -126,6 +126,10 @@ textarea{resize:vertical;min-height:110px}
 .tier li::marker{color:var(--pine)}
 .tier .btn{justify-self:start}
 @media(max-width:760px){.tiers{grid-template-columns:minmax(0,1fr)}}
+.sellerplan{margin-top:20px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px 36px;align-items:center;padding:24px 28px;background:var(--card);border:1px solid var(--goldl);border-left:6px solid var(--gold);border-radius:12px;box-shadow:var(--sh)}
+.sellerplan p{margin:6px 0 0;color:var(--soft);max-width:60ch}
+.sellerplan .buy{display:grid;gap:12px;justify-items:start}
+@media(max-width:760px){.sellerplan{grid-template-columns:minmax(0,1fr);padding:22px}}
 .small{font-size:14px;margin-top:12px;color:var(--soft)}
 
 .steps{list-style:none;counter-reset:s;margin:26px 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
@@ -183,6 +187,7 @@ legend{padding:0;margin-bottom:6px}
 .r .th{width:84px;aspect-ratio:4/3;border:1px solid var(--line);border-radius:6px}
 .r .acts{grid-column:1/-1}
 .r h3{font-size:17px}
+.r .meta b{white-space:nowrap}
 .shr{display:grid;grid-template-columns:84px minmax(0,1fr);gap:14px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--tint)}
 .shr .th{width:84px;aspect-ratio:4/3;border:1px solid var(--line);border-radius:8px;border-bottom:1px solid var(--line)}
 .shr h3{font-size:17px}
@@ -190,6 +195,13 @@ legend{padding:0;margin-bottom:6px}
 .stack{display:grid;gap:10px}
 .stack .btn{width:100%;min-height:50px;white-space:normal;text-align:center}
 #dShare .link{justify-self:center}
+#m-plan:empty{display:none}
+.plannote{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;border:1px solid var(--goldl);background:var(--goldt);border-radius:10px;padding:12px 14px;margin-bottom:12px}
+.plannote p{margin:0;flex:1 1 260px}
+.plannote .req{display:block;margin-top:4px;color:var(--gold);font-weight:700}
+.plannote .warn{flex-basis:100%;color:light-dark(#8a1c12,#ffb4a8);font-weight:600}
+.opts{margin:0;padding-left:22px;display:grid;gap:4px}
+.r .th.ini{display:grid;place-items:center;background:var(--pinet);color:var(--pine);font:700 30px/1 var(--serif)}
 .paybox{border:1px solid var(--pine);border-radius:10px;background:var(--pinet);padding:16px 18px;display:grid;gap:4px}
 .paybox b{font-size:22px;color:var(--pine)}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--tint)}

@@ -16,14 +16,16 @@ const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toStrin
 const HAS_KEYS = !!(CFG.supabaseUrl && CFG.supabaseKey);
 const LIVE = HAS_KEYS && !!(window.supabase && window.supabase.createClient);
 const sb = LIVE ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey) : null;
-const PRICES = { boost: +(CFG.prices && CFG.prices.boost) || 50, featured: +(CFG.prices && CFG.prices.featured) || 100 };
+const PRICES = { boost: +(CFG.prices && CFG.prices.boost) || 50, featured: +(CFG.prices && CFG.prices.featured) || 100, seller: +(CFG.prices && CFG.prices.seller) || 100 };
 const DAYS = +CFG.planDays || 7;
+// Ad limits. The database enforces them (supabase/setup.sql, section 3); these numbers are for the wording.
+const FREE_ADS = +CFG.freeAds || 5, SELLER_ADS = +CFG.sellerAds || 30, SELLER_DAYS = +CFG.sellerDays || 30;
 
 const REGIONS = ['Greater Accra','Ashanti','Central','Eastern','Western','Western North','Volta','Oti','Northern','Savannah','North East','Upper East','Upper West','Bono','Bono East','Ahafo'];
 const CATS = [['fashion','Fashion','shoe'],['electronics','Electronics','phones'],['food','Food & drink','cake'],['home','Home & living','chair'],['beauty','Beauty','bottle'],['vehicles','Vehicles','car'],['property','Property','house'],['services','Services','camera'],['other','Other','box']].map(([id, name, art]) => ({ id, name, art }));
 const catOf = id => CATS.find(c => c.id === id) || CATS[CATS.length - 1];
 const PLANS = [
-  { id: 'free', name: 'Free listing', price: 0, per: '', cta: 'Post for free', pts: ['Listed in the latest ads', 'One photo and a full description', 'Buyers call or WhatsApp you directly'] },
+  { id: 'free', name: 'Free listing', price: 0, per: '', cta: 'Post for free', pts: [`Up to ${FREE_ADS} ads live at a time`, 'One photo and a full description', 'Buyers call or WhatsApp you directly'] },
   { id: 'boost', name: 'Boost', price: PRICES.boost, per: 'a week', cta: 'Post and boost', pts: ['Shown above free ads in every search', 'Boosted badge on your ad', 'Everything in Free listing'] },
   { id: 'featured', name: 'Featured', price: PRICES.featured, per: 'a week', cta: 'Post as featured', pts: ['A spot in the featured showcase at the top of the home page', 'Featured badge on your ad', 'Everything in Boost'] }
 ];
@@ -35,6 +37,16 @@ const ago = t => { const m = Math.max(0, Math.round((Date.now() - t) / 6e4)); if
 const day = t => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 const waDigits = p => { let d = String(p || '').replace(/\D/g, ''); if (/^0\d{9}$/.test(d)) d = '233' + d.slice(1); return d; };
 const ref = a => 'A83-' + a.id.replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase();
+const sellerRef = uid => 'A83-S-' + String(uid).replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase();
+const NO_LIMIT = 1000; // admins get a very large limit from the database
+// Ads that buyers can't see because the seller has more ads than their limit allows
+// (the oldest go first; Boosted and Featured ads are never paused). Mirrors ad_is_live() in the database.
+const pausedIds = (ads, limit) => {
+  const p = new Set(); if (limit >= NO_LIMIT) return p;
+  ads.filter(a => !a.hidden).sort((x, y) => y.created - x.created || (y.id > x.id ? 1 : -1))
+    .forEach((a, i) => { if (i >= limit && a.plan === 'free') p.add(a.id); });
+  return p;
+};
 
 /* ---------- Drawings used when an ad has no photo ---------- */
 const TONES = [{ bg: '#e7f0e6', c: '#2f7d3f' }, { bg: '#f4eedf', c: '#c99a3f' }, { bg: '#eeefe9', c: '#2f7d3f' }];
@@ -56,7 +68,8 @@ const art = (cat, t) => `<svg viewBox="0 0 200 150" aria-hidden="true">${ART[cat
 
 /* ---------- Demo data (used only when the database isn't connected) ---------- */
 const DEMO_UID = 'demo-user';
-const demo = { rows: [] };
+const demo = { rows: [], seller: { ends: 0, req: 0 } };
+const demoLimit = () => demo.seller.ends > Date.now() ? SELLER_ADS : FREE_ADS;
 const SAMPLE_ROWS = [
   ['Handmade leather sneakers','fashion',450,'Greater Accra','Osu','featured','Stride Workshop','Stitched by hand from full-grain leather on a rubber sole. Sizes 38 to 46, made to order in about five days.',3],
   ['Wireless noise-cancelling headphones','electronics',1200,'Greater Accra','Circle','boost','Volt Electronics','Over-ear, 30-hour battery, USB-C charging. Sealed in the box with a one-year shop warranty.',5],
@@ -79,7 +92,7 @@ const SAMPLE_ROWS = [
 const newest = (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at);
 const api = {
   async list() {
-    if (!LIVE) return demo.rows.filter(r => !r.hidden).sort(newest);
+    if (!LIVE) { const p = pausedIds(demo.rows.filter(r => r.user_id === DEMO_UID).map(fromRow), demoLimit()); return demo.rows.filter(r => !r.hidden && !p.has(r.id)).sort(newest); }
     const { data, error } = await sb.from('ads').select('*').eq('hidden', false).order('created_at', { ascending: false }).limit(500);
     if (error) throw error; return data;
   },
@@ -100,6 +113,7 @@ const api = {
   },
   async insert(row) {
     if (!LIVE) {
+      if (demo.rows.filter(r => r.user_id === DEMO_UID && !r.hidden).length >= demoLimit()) throw new Error('A83_LIMIT ' + demoLimit());
       const r = { ...row, id: 'd' + Date.now().toString(36), user_id: DEMO_UID, plan: 'free', plan_until: null, hidden: false, created_at: new Date().toISOString() };
       demo.rows.push(r); return r;
     }
@@ -121,6 +135,31 @@ const api = {
     const path = S.user.id + '/' + uuid() + '.jpg';
     const { error } = await sb.storage.from('ad-photos').upload(path, photo.blob, { contentType: 'image/jpeg', cacheControl: '31536000', upsert: false });
     if (error) throw error; return path;
+  },
+  async sellerPlan() {
+    if (!LIVE) return { ends: demo.seller.ends, requested: !!demo.seller.req, limit: demoLimit() };
+    const { data, error } = await sb.rpc('my_seller_plan'); if (error) throw error;
+    const d = data || {};
+    return { ends: d.ends_at ? Date.parse(d.ends_at) : 0, requested: !!d.requested, limit: +d.limit || FREE_ADS };
+  },
+  async requestSeller() {
+    if (!LIVE) { demo.seller.req = Date.now(); return; }
+    const { error } = await sb.rpc('request_seller_plan'); if (error) throw error;
+  },
+  async adminSellers() {
+    if (!LIVE) {
+      const mine = demo.rows.filter(r => r.user_id === DEMO_UID), last = mine.slice().sort(newest)[0] || {};
+      if (!mine.length && !demo.seller.req && !demo.seller.ends) return [];
+      return [{ user_id: DEMO_UID, email: 'you@example.com', seller_name: last.seller_name || '', phone: last.phone || '', ends_at: demo.seller.ends ? new Date(demo.seller.ends).toISOString() : null, requested_at: demo.seller.req ? new Date(demo.seller.req).toISOString() : null, ads: mine.filter(r => !r.hidden).length }];
+    }
+    const { data, error } = await sb.rpc('admin_seller_plans'); if (error) throw error; return data || [];
+  },
+  async adminSeller(uid, action) {
+    if (!LIVE) {
+      if (action === 'add') { demo.seller.ends = Math.max(Date.now(), demo.seller.ends) + SELLER_DAYS * 864e5; demo.seller.req = 0; return new Date(demo.seller.ends).toISOString(); }
+      if (action === 'end') demo.seller.ends = 0; else demo.seller.req = 0; return null;
+    }
+    const { data, error } = await sb.rpc('admin_seller_plan', { uid, action }); if (error) throw error; return data;
   },
   async unlink(path) {
     if (!LIVE || !path) return;
@@ -149,7 +188,8 @@ const fromRow = r => {
 const where = a => [a.loc, a.region].filter(Boolean).join(', ');
 
 /* ---------- State ---------- */
-const S = { ads: [], loading: true, error: '', q: '', cat: 'all', region: '', sort: 'promoted', user: null, admin: false, mine: [], admAds: [], admView: 'req' };
+const SELLER0 = () => ({ ends: 0, requested: false, limit: FREE_ADS });
+const S = { ads: [], loading: true, error: '', q: '', cat: 'all', region: '', sort: 'promoted', user: null, admin: false, mine: [], seller: SELLER0(), admAds: [], admSellers: null, admView: 'req' };
 let editing = null, fp = {}, cur = null, afterAuth = null, authMode = 'in';
 const myId = () => LIVE ? (S.user && S.user.id) : DEMO_UID;
 const findAd = id => [...S.ads, ...S.mine, ...S.admAds].find(x => x.id === id);
@@ -209,13 +249,19 @@ async function loadAds() {
   S.loading = false; render();
 }
 async function refreshMine() {
-  if (LIVE && !S.user) { S.mine = []; return; }
-  try { S.mine = (await api.mine()).map(fromRow); } catch (e) { console.error(e); }
+  if (LIVE && !S.user) { S.mine = []; S.seller = SELLER0(); return; }
+  await Promise.all([
+    api.mine().then(r => { S.mine = r.map(fromRow); S.mineLoaded = true; }, e => console.error(e)),
+    api.sellerPlan().then(p => { S.seller = p; }, e => console.error(e))
+  ]);
   renderMine();
 }
 async function refreshAdmin() {
   if (!S.admin) return;
-  try { S.admAds = (await api.all()).map(fromRow); } catch (e) { console.error(e); toast('Couldn’t load the admin list.'); }
+  await Promise.all([
+    api.all().then(r => { S.admAds = r.map(fromRow); }, e => { console.error(e); toast('Couldn’t load the admin list.'); }),
+    api.adminSellers().then(r => { S.admSellers = r; }, e => { console.error(e); S.admSellers = S.admSellers || []; })
+  ]);
   renderAdmin();
 }
 const refreshAll = () => Promise.all([loadAds(), refreshMine(), $('#dAdmin').open ? refreshAdmin() : null]);
@@ -286,6 +332,12 @@ function openPost(a, plan) {
   $('#f-go').textContent = a ? 'Save changes' : 'Publish ad';
   if (!$('#dPost').open) $('#dPost').showModal();
 }
+const liveCount = () => S.mine.filter(a => !a.hidden).length;
+const atLimit = () => S.seller.limit < NO_LIMIT && liveCount() >= S.seller.limit;
+async function startPost(plan) {
+  if (!S.mineLoaded && (!LIVE || S.user)) await refreshMine();
+  if (atLimit()) openLimit(); else openPost(null, plan);
+}
 async function shrink(file) {
   const url = URL.createObjectURL(file);
   try {
@@ -302,7 +354,7 @@ async function shrink(file) {
 }
 const dbErr = e => {
   const m = String((e && (e.message || e.error_description)) || '');
-  if (/10 ads a day/.test(m)) return 'You can post up to 10 ads a day. Please try again tomorrow.';
+  const daily = m.match(/up to (\d+) ads a day/); if (daily) return `You can post up to ${daily[1]} ads a day. Please try again tomorrow.`;
   if (/JWT|not authenticated|row-level security|violates row/i.test(m)) return 'Please sign in again, then try once more.';
   if (/check constraint/i.test(m)) return 'Some details aren’t valid. Check the title (3+ letters), your name and phone number.';
   if (/Failed to fetch|NetworkError|network/i.test(m)) return 'No connection. Check your internet and try again.';
@@ -341,6 +393,7 @@ pf.addEventListener('submit', async e => {
   } catch (err) {
     console.error(err);
     if (newPath) api.unlink(newPath);
+    if (/A83_LIMIT/.test(String(err && err.message))) { $('#dPost').close(); await refreshMine(); openLimit(); return; }
     $('#f-err').textContent = dbErr(err);
   } finally { go.disabled = false; go.textContent = was ? 'Save changes' : 'Publish ad'; }
 });
@@ -391,10 +444,53 @@ function openPay(a, plan) {
   $('#dPay').showModal();
 }
 
+/* ---------- Ad limit and the Seller plan ---------- */
+function openLimit() {
+  const lim = S.seller.limit, n = liveCount(), onPlan = S.seller.ends > Date.now();
+  const body = onPlan
+    ? `<p>The Seller plan keeps up to ${lim} ads at a time, and you have ${n}. Delete an ad you’ve sold to post a new one.</p><button type="button" class="btn" data-mine>Go to My ads</button>`
+    : `<p>A free account keeps up to ${lim} ads at a time, and you have ${n}. To post another:</p><ul class="opts"><li>delete an ad you’ve sold, or</li><li>get the <b>Seller plan</b>: up to ${SELLER_ADS} ads for ${esc(cedis(PRICES.seller))} a month.</li></ul>
+      <div class="stack"><button type="button" class="btn" data-seller>${S.seller.requested ? 'How to pay for the Seller plan' : 'Get the Seller plan'}</button><button type="button" class="btn ghost" data-mine>Go to My ads</button></div>`;
+  $('#payBody').innerHTML = `<div class="dh"><h2 id="payT">You have ${n} ads</h2><button type="button" class="x" data-close aria-label="Close">×</button></div>${body}`;
+  if (!$('#dPay').open) $('#dPay').showModal();
+}
+async function sellerFlow() {
+  if (!S.mineLoaded && (!LIVE || S.user)) await refreshMine();
+  if (!S.seller.requested) {
+    try { await api.requestSeller(); S.seller.requested = true; renderMine(); }
+    catch (err) { console.error(err); toast(dbErr(err)); return; }
+  }
+  openSellerPay();
+}
+function openSellerPay() {
+  const renew = S.seller.ends > Date.now(), price = cedis(PRICES.seller), code = sellerRef(myId());
+  const after = renew
+    ? `We’ll add ${SELLER_DAYS} more days as soon as the payment arrives, so your Seller plan runs until at least ${esc(day(S.seller.ends + SELLER_DAYS * 864e5))}.`
+    : `We’ll switch it on for ${SELLER_DAYS} days as soon as the payment arrives. You’ll see it at the top of My ads.`;
+  const how = CFG.momoNumber
+    ? `<div class="paybox"><span>Send by Mobile Money</span><b>${esc(price)}</b><span>to ${esc(CFG.momoName || 'A83')}, ${esc(CFG.momoNumber)}</span><span>Reference: <b>${esc(code)}</b></span></div><p>${after}</p>`
+    : `<div class="paybox"><span>Seller plan for ${SELLER_DAYS} days</span><b>${esc(price)}</b><span>Reference: <b>${esc(code)}</b></span></div><p>A83 will contact you with payment details. ${after}</p>`;
+  const intro = renew ? `Your Seller plan runs until ${esc(day(S.seller.ends))}.` : `Keep up to ${SELLER_ADS} ads live at once instead of ${FREE_ADS}. Boost or feature any of them on top.`;
+  $('#payBody').innerHTML = `<div class="dh"><h2 id="payT">${renew ? 'Renew the Seller plan' : 'Get the Seller plan'}</h2><button type="button" class="x" data-close aria-label="Close">×</button></div><p>${intro}</p>${how}<button type="button" class="btn" data-close>Done</button>`;
+  if (!$('#dPay').open) $('#dPay').showModal();
+}
+function planNote() {
+  const sp = S.seller, lim = sp.limit, n = liveCount(), paused = pausedIds(S.mine, lim).size;
+  if (lim >= NO_LIMIT || (LIVE && !S.user)) return '';
+  const onPlan = sp.ends > Date.now();
+  const btn = sp.requested ? 'How to pay' : onPlan ? 'Renew' : 'Get the Seller plan';
+  const line = onPlan
+    ? `<b>Seller plan</b> until ${esc(day(sp.ends))} · ${n} of ${lim} ads`
+    : `<b>${n} of ${lim}</b> free ads used. Need more? The Seller plan keeps up to ${SELLER_ADS} ads live for ${esc(cedis(PRICES.seller))} a month.`;
+  return `<div class="plannote"><p>${line}${sp.requested ? `<span class="req">${onPlan ? 'Renewal' : 'Seller plan'} requested: waiting for your payment.</span>` : ''}</p><button type="button" class="btn sm${onPlan && !sp.requested ? ' ghost' : ''}" data-seller>${btn}</button>
+    ${paused ? `<p class="warn">${paused === 1 ? '1 ad is' : paused + ' ads are'} paused: buyers can’t see ${paused === 1 ? 'it' : 'them'} because you have more than ${lim} ads. Delete ads you’ve sold, or get the Seller plan, to bring ${paused === 1 ? 'it' : 'them'} back.</p>` : ''}</div>`;
+}
+
 /* ---------- My ads ---------- */
-function statusTags(a) {
+function statusTags(a, paused) {
   const t = [];
   if (a.hidden) t.push('<span class="tag tw">Hidden by A83</span>');
+  if (paused) t.push('<span class="tag tw">Paused: over your ad limit</span>');
   if (a.plan !== 'free') t.push(`<span class="tag ${a.plan === 'featured' ? 'tf' : 'tb'}">${PLAN_NAME[a.plan]}${a.until ? ' until ' + esc(day(a.until)) : ''}</span>`);
   if (a.req) t.push(`<span class="tag">${PLAN_NAME[a.req]} ${a.req === a.plan ? 'renewal ' : ''}requested</span>`);
   if (!t.length) t.push('<span class="tag">Live · free</span>');
@@ -404,10 +500,12 @@ function renderMine() {
   $('#m-who').textContent = LIVE ? (S.user ? 'Signed in as ' + S.user.email : '') : 'Demo account';
   $('#m-admin').hidden = !S.admin;
   $('#m-out').hidden = !LIVE;
-  $('#m-list').innerHTML = S.mine.length ? S.mine.map(a => `<div class="r">${picHTML(a, 'th')}<div><h3>${esc(a.title)}</h3><div class="meta">${esc(money(a))} · ${esc(ago(a.created))}</div>${statusTags(a)}</div><div class="acts">
+  $('#m-plan').innerHTML = planNote();
+  const paused = pausedIds(S.mine, S.seller.limit);
+  $('#m-list').innerHTML = S.mine.length ? S.mine.map(a => `<div class="r">${picHTML(a, 'th')}<div><h3>${esc(a.title)}</h3><div class="meta">${esc(money(a))} · ${esc(ago(a.created))}</div>${statusTags(a, paused.has(a.id))}</div><div class="acts">
     <button type="button" class="btn ghost sm" data-act="view" data-id="${esc(a.id)}">View</button>
     <button type="button" class="btn ghost sm" data-act="edit" data-id="${esc(a.id)}">Edit</button>
-    ${!a.hidden ? `<button type="button" class="btn ghost sm" data-act="share" data-id="${esc(a.id)}">Share</button>` : ''}
+    ${!a.hidden && !paused.has(a.id) ? `<button type="button" class="btn ghost sm" data-act="share" data-id="${esc(a.id)}">Share</button>` : ''}
     ${a.plan === 'free' && !a.req && !a.hidden ? `<button type="button" class="btn ghost sm" data-act="req-boost" data-id="${esc(a.id)}">Boost</button><button type="button" class="btn sm" data-act="req-featured" data-id="${esc(a.id)}">Feature</button>` : ''}
     ${a.plan !== 'free' && !a.req && !a.hidden ? `<button type="button" class="btn sm" data-act="req-${a.plan}" data-id="${esc(a.id)}">Renew ${esc(PLAN_NAME[a.plan])}</button>` : ''}
     ${a.req ? `<button type="button" class="btn ghost sm" data-act="pay" data-id="${esc(a.id)}">How to pay</button>` : ''}
@@ -442,10 +540,35 @@ function statsHTML() {
   <p class="meta">Last 7 days. Last 30 days: ${n(sum(30, 'v'))} visitors, ${n(sum(30, 'a'))} ad views, ${n(sum(30, 'c'))} taps. Each phone or computer counts once a day; your own visits as admin aren’t counted.</p>
   <div class="days">${days.slice(0, 14).map(x => `<div class="dr"><span>${esc(x.d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }))}</span><div class="dt"><i style="width:${(x.v / top * 100).toFixed(1)}%"></i></div><span>${n(x.v)} visitors · ${n(x.a)} views · ${n(x.c)} taps</span></div>`).join('')}</div>`;
 }
+function sellersHTML(q) {
+  if (!S.admSellers) return '<div class="empty"><p>Loading sellers…</p></div>';
+  let list = S.admSellers.map(r => ({ uid: String(r.user_id), email: String(r.email || ''), name: String(r.seller_name || ''), phone: String(r.phone || ''), ends: r.ends_at ? Date.parse(r.ends_at) : 0, req: !!r.requested_at, ads: +r.ads || 0 }));
+  if (q) list = list.filter(x => [x.name, x.email, x.phone, sellerRef(x.uid)].join(' ').toLowerCase().includes(q));
+  if (!list.length) return `<div class="empty"><p>${q ? 'No sellers found.' : 'No sellers yet.'}</p></div>`;
+  return list.map(x => { const on = x.ends > Date.now(); return `<div class="r"><div class="th ini" aria-hidden="true">${esc((x.name || x.email || '?').charAt(0).toUpperCase())}</div><div><h3>${esc(x.name || x.email)}</h3><div class="meta">${esc([x.email, x.phone, x.ads + (x.ads === 1 ? ' ad' : ' ads')].filter(Boolean).join(' · '))}</div>
+    <div class="tags">${on ? `<span class="tag tf">Seller plan until ${esc(day(x.ends))}</span>` : x.ends ? '<span class="tag">Seller plan ended</span>' : '<span class="tag">Free account</span>'}${x.req ? `<span class="tag">Seller plan ${on ? 'renewal ' : ''}requested</span>` : ''}</div>
+    ${x.req ? `<p class="meta">Payment reference: <b>${esc(sellerRef(x.uid))}</b> · ${esc(cedis(PRICES.seller))}</p>` : ''}</div><div class="acts">
+    <button type="button" class="btn sm" data-sact="add" data-uid="${esc(x.uid)}">${on ? `Add ${SELLER_DAYS} days` : `Switch on ${SELLER_DAYS} days`}</button>
+    ${on ? `<button type="button" class="btn ghost sm" data-sact="end" data-uid="${esc(x.uid)}">End plan</button>` : ''}
+    ${x.req ? `<button type="button" class="btn ghost sm" data-sact="clear" data-uid="${esc(x.uid)}">Clear request</button>` : ''}</div></div>`; }).join('');
+}
+async function sellerAct(b) {
+  const k = b.dataset.sact;
+  if (k === 'end' && !b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tap again to end'; return; }
+  b.disabled = true;
+  try {
+    const e = await api.adminSeller(b.dataset.uid, k);
+    toast(k === 'add' ? 'Seller plan on until ' + day(Date.parse(e)) : k === 'end' ? 'Seller plan ended' : 'Request cleared');
+    await Promise.all([refreshAdmin(), loadAds(), b.dataset.uid === myId() ? refreshMine() : null]);
+  } catch (err) { console.error(err); toast(dbErr(err)); b.disabled = false; }
+}
 function renderAdmin() {
   document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === S.admView)));
   $('#adm-q').hidden = S.admView === 'stats';
+  const sReq = (S.admSellers || []).filter(r => r.requested_at).length;
+  document.querySelector('[data-view=sellers]').textContent = 'Seller plans' + (sReq ? ' (' + sReq + ' new)' : '');
   if (S.admView === 'stats') { $('#adm-list').innerHTML = statsHTML(); return; }
+  if (S.admView === 'sellers') { $('#adm-list').innerHTML = sellersHTML($('#adm-q').value.trim().toLowerCase()); return; }
   const q = $('#adm-q').value.trim().toLowerCase();
   let list = S.admAds;
   if (S.admView === 'req') list = list.filter(a => a.req);
@@ -523,7 +646,7 @@ async function setUser(u) {
   S.user = u || null;
   $('#acct').textContent = S.user ? 'My ads' : 'Sign in';
   if (!changed) return;
-  S.admin = false; S.mine = []; $('#m-admin').hidden = true;
+  S.admin = false; S.mine = []; S.mineLoaded = false; S.seller = SELLER0(); S.admSellers = null; $('#m-admin').hidden = true;
   if (!S.user) { if ($('#dMine').open) $('#dMine').close(); if ($('#dAdmin').open) $('#dAdmin').close(); return; }
   refreshMine();
   try { const { data } = await sb.rpc('is_admin'); S.admin = data === true; } catch (e) { S.admin = false; }
@@ -581,7 +704,10 @@ document.addEventListener('click', e => {
   if (el.tagName === 'DIALOG') { el.close(); return; }
   if (cur && el.closest('#adBody .seller a, #cp') && cur.uid !== myId()) track('contact', cur.id);
   const o = el.closest('.open'); if (o) { openAd(o.dataset.id); return; }
-  const p = el.closest('[data-post]'); if (p) { const plan = p.dataset.plan; needAccount(() => openPost(null, plan), 'Sign in or create a free account to post your ad.'); return; }
+  const p = el.closest('[data-post]'); if (p) { const plan = p.dataset.plan; if ($('#dPay').open) $('#dPay').close(); needAccount(() => startPost(plan), 'Sign in or create a free account to post your ad.'); return; }
+  if (el.closest('[data-seller]')) { needAccount(sellerFlow, 'Sign in or create a free account to get the Seller plan.'); return; }
+  if (el.closest('[data-mine]')) { if ($('#dPay').open) $('#dPay').close(); openMine(); return; }
+  const sa = el.closest('[data-sact]'); if (sa) { sellerAct(sa); return; }
   if (el.closest('[data-close]')) { el.closest('dialog').close(); return; }
   const c = el.closest('[data-cat]'); if (c) { S.cat = c.dataset.cat; renderGrid(); if (c.closest('#quick')) $('#browse').scrollIntoView(); return; }
   const a = el.closest('[data-act]'); if (a) { act(a); return; }
@@ -622,6 +748,7 @@ async function start() {
   $('#f-cat').innerHTML = opts(CATS.map(c => [c.id, c.name]));
   $('#f-plans').innerHTML = PLANS.map(p => `<label><input type="radio" name="plan" value="${p.id}" id="f-plan-${p.id}"${p.id === 'free' ? ' checked' : ''}><span><b>${p.name}</b><small>${esc(cedis(p.price))}${p.per ? ' ' + p.per : ''}</small></span></label>`).join('');
   $('#tiers').innerHTML = PLANS.map(p => `<div class="tier${p.id === 'featured' ? ' hot' : ''}"><h3>${p.name}</h3><div class="amt">${esc(cedis(p.price))}${p.per ? ` <small>${p.per}</small>` : ''}</div><ul>${p.pts.map(x => `<li>${x}</li>`).join('')}</ul><button type="button" class="btn${p.id === 'featured' ? '' : ' ghost'}" data-post data-plan="${p.id}">${p.cta}</button></div>`).join('');
+  $('#sellerPlan').innerHTML = `<div><h3>Seller plan</h3><p>For shops and busy sellers: keep up to <b>${SELLER_ADS} ads</b> live at once instead of ${FREE_ADS}. Boost or feature any of them on top.</p></div><div class="buy"><div class="amt">${esc(cedis(PRICES.seller))} <small>a month</small></div><button type="button" class="btn" data-seller>Get the Seller plan</button></div>`;
   $('#quick').innerHTML = CATS.slice(0, 8).map(c => `<button type="button" data-cat="${c.id}">${esc(c.name)}</button>`).join('');
   $('#year').textContent = new Date().getFullYear();
   if (CFG.supportWhatsApp) $('#support').innerHTML = `<a href="${esc('https://wa.me/' + waDigits(CFG.supportWhatsApp))}" target="_blank" rel="noopener">WhatsApp A83</a>`;

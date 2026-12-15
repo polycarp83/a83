@@ -62,9 +62,7 @@ alter table public.ads enable row level security;
 grant select on public.ads to anon, authenticated;
 grant insert, update, delete on public.ads to authenticated;
 
-drop policy if exists "Anyone can read visible ads" on public.ads;
-create policy "Anyone can read visible ads" on public.ads
-  for select using (not hidden or user_id = auth.uid() or public.is_admin());
+-- Who can read ads is set in section 3, after the ad limits.
 
 drop policy if exists "Signed-in users post their own ads" on public.ads;
 create policy "Signed-in users post their own ads" on public.ads
@@ -82,8 +80,163 @@ create policy "Owners and admins delete ads" on public.ads
 
 
 -- ---------------------------------------------------------------------
--- 3. Guard: sellers cannot give themselves a paid plan, un-hide an ad an
---    admin hid, or post more than 10 ads a day. Admins can do anything.
+-- 3. Ad limits and the Seller plan
+--    A free account keeps up to 5 ads at once. The Seller plan (paid
+--    monthly by Mobile Money, switched on by an admin in the website's
+--    Admin panel) allows up to 30. Admins have no limit.
+--    If a Seller plan ends while someone has more ads than 5, their 5
+--    newest ads stay up and the rest are paused (hidden from buyers)
+--    until they delete some or renew. Boosted and Featured ads are
+--    never paused while their plan runs.
+--    To change the numbers, edit ad_limit() and admin_seller_plan()
+--    below, and freeAds / sellerAds / sellerDays in site/config.js.
+-- ---------------------------------------------------------------------
+create table if not exists public.seller_plans (
+  user_id      uuid primary key references auth.users (id) on delete cascade,
+  ends_at      timestamptz,
+  requested_at timestamptz,
+  updated_at   timestamptz not null default now()
+);
+alter table public.seller_plans enable row level security;
+revoke all on public.seller_plans from anon, authenticated;
+-- No policies on purpose: the website reads and changes this table only
+-- through the functions below.
+
+create or replace function public.ad_limit(uid uuid)
+returns int
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select case
+    when exists (select 1 from public.admins d where d.user_id = uid) then 1000000
+    when exists (select 1 from public.seller_plans s where s.user_id = uid and s.ends_at > now()) then 30
+    else 5
+  end;
+$$;
+revoke execute on function public.ad_limit(uuid) from public, anon, authenticated;
+
+-- Is this ad shown to buyers? (Hidden ads are handled by the policy.)
+create or replace function public.ad_is_live(uid uuid, made timestamptz, aid uuid, aplan text, auntil timestamptz)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select (aplan <> 'free' and (auntil is null or auntil > now()))
+      or (select count(*) from public.ads b
+            where b.user_id = uid and not b.hidden
+              and (b.created_at > made or (b.created_at = made and b.id > aid))) < public.ad_limit(uid);
+$$;
+grant execute on function public.ad_is_live(uuid, timestamptz, uuid, text, timestamptz) to anon, authenticated;
+
+drop policy if exists "Anyone can read visible ads" on public.ads;
+create policy "Anyone can read visible ads" on public.ads
+  for select using (
+    (not hidden and public.ad_is_live(user_id, created_at, id, plan, plan_until))
+    or user_id = auth.uid() or public.is_admin());
+
+-- The signed-in seller's own plan: when it ends, whether they asked for
+-- it, and how many ads they may keep.
+create or replace function public.my_seller_plan()
+returns json
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select json_build_object(
+    'ends_at',   (select s.ends_at from public.seller_plans s where s.user_id = auth.uid()),
+    'requested', coalesce((select s.requested_at is not null from public.seller_plans s where s.user_id = auth.uid()), false),
+    'limit',     public.ad_limit(auth.uid()));
+$$;
+revoke execute on function public.my_seller_plan() from public, anon;
+grant execute on function public.my_seller_plan() to authenticated;
+
+-- A seller asks for the Seller plan (they then pay by Mobile Money).
+create or replace function public.request_seller_plan()
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'Please sign in first.';
+  end if;
+  insert into public.seller_plans as s (user_id, requested_at)
+  values (auth.uid(), now())
+  on conflict (user_id) do update set requested_at = now(), updated_at = now();
+end;
+$$;
+revoke execute on function public.request_seller_plan() from public, anon;
+grant execute on function public.request_seller_plan() to authenticated;
+
+-- Admin panel: every seller, with their plan, request and number of ads.
+create or replace function public.admin_seller_plans()
+returns table (user_id uuid, email text, seller_name text, phone text,
+               ends_at timestamptz, requested_at timestamptz, ads bigint)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select k.uid, u.email::text, last_ad.seller_name, last_ad.phone, s.ends_at, s.requested_at,
+         (select count(*) from public.ads x where x.user_id = k.uid and not x.hidden)
+  from (select p.user_id as uid from public.seller_plans p
+        union
+        select a.user_id from public.ads a) k
+  join auth.users u on u.id = k.uid
+  left join public.seller_plans s on s.user_id = k.uid
+  left join lateral (select a.seller_name, a.phone from public.ads a
+                     where a.user_id = k.uid order by a.created_at desc limit 1) last_ad on true
+  where public.is_admin()
+  order by (s.requested_at is not null) desc, s.requested_at desc nulls last, s.ends_at desc nulls last, 7 desc;
+$$;
+revoke execute on function public.admin_seller_plans() from public, anon;
+grant execute on function public.admin_seller_plans() to authenticated;
+
+-- Admin panel: add 30 days ('add'), end the plan ('end') or clear a
+-- request without switching it on ('clear').
+create or replace function public.admin_seller_plan(uid uuid, action text)
+returns timestamptz
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  e timestamptz;
+begin
+  if not public.is_admin() then
+    raise exception 'Only admins can do this.';
+  end if;
+  if action = 'add' then
+    insert into public.seller_plans as s (user_id, ends_at, requested_at)
+    values (uid, now() + interval '30 days', null)
+    on conflict (user_id) do update
+      set ends_at = greatest(now(), coalesce(s.ends_at, now())) + interval '30 days',
+          requested_at = null, updated_at = now()
+    returning s.ends_at into e;
+  elsif action = 'end' then
+    update public.seller_plans set ends_at = null, updated_at = now() where seller_plans.user_id = uid;
+  elsif action = 'clear' then
+    update public.seller_plans set requested_at = null, updated_at = now() where seller_plans.user_id = uid;
+  else
+    raise exception 'Unknown action';
+  end if;
+  return e;
+end;
+$$;
+revoke execute on function public.admin_seller_plan(uuid, text) from public, anon;
+grant execute on function public.admin_seller_plan(uuid, text) to authenticated;
+
+
+-- ---------------------------------------------------------------------
+-- 4. Guard: sellers cannot give themselves a paid plan, un-hide an ad an
+--    admin hid, keep more ads than their limit (section 3), or post more
+--    than 10 ads a day (30 on the Seller plan). Admins can do anything.
 -- ---------------------------------------------------------------------
 create or replace function public.ads_guard()
 returns trigger
@@ -91,6 +244,8 @@ language plpgsql
 security definer
 set search_path = public
 as $$
+declare
+  lim int;
 begin
   new.updated_at := now();
 
@@ -105,9 +260,14 @@ begin
     new.plan_until := null;
     new.hidden     := false;
     new.created_at := now();
+    lim := public.ad_limit(auth.uid());
     if (select count(*) from public.ads
-          where user_id = auth.uid() and created_at > now() - interval '1 day') >= 10 then
-      raise exception 'You can post up to 10 ads a day. Please try again tomorrow.';
+          where user_id = auth.uid() and not hidden) >= lim then
+      raise exception 'A83_LIMIT %', lim;
+    end if;
+    if (select count(*) from public.ads
+          where user_id = auth.uid() and created_at > now() - interval '1 day') >= greatest(10, lim) then
+      raise exception 'You can post up to % ads a day. Please try again tomorrow.', greatest(10, lim);
     end if;
   else
     new.user_id    := old.user_id;
@@ -127,7 +287,7 @@ create trigger ads_guard
 
 
 -- ---------------------------------------------------------------------
--- 4. Photo storage: a public bucket; each seller writes only to their
+-- 5. Photo storage: a public bucket; each seller writes only to their
 --    own folder (named after their user id). Max 2 MB per photo.
 -- ---------------------------------------------------------------------
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -155,7 +315,7 @@ create policy "A83 sellers delete own photos" on storage.objects
 
 
 -- ---------------------------------------------------------------------
--- 5. Visitor counts: anonymous. No cookies, names, phone numbers or IP
+-- 6. Visitor counts: anonymous. No cookies, names, phone numbers or IP
 --    addresses are stored, only what happened, to which ad, and when.
 --    Visitors can add a count but never read one; admins see totals
 --    in the website's Admin panel (Visitors).

@@ -2,8 +2,9 @@
 
 A83 is a marketplace website for Ghana. Sellers create a free account and post ads
 (with a photo, price in cedis, region and phone/WhatsApp). Buyers browse, search by
-category and region, and contact sellers directly. Sellers can pay for **Boost** or
-**Featured** by Mobile Money, and you switch those on from the Admin panel.
+category and region, and contact sellers directly. A free account keeps up to 5 ads at a
+time. Sellers can pay by Mobile Money for **Boost** or **Featured** (per ad, per week) or the
+**Seller plan** (up to 30 ads, per month), and you switch those on from the Admin panel.
 
 ## What's in this folder
 
@@ -44,7 +45,7 @@ supabaseKey: 'paste-the-anon-or-publishable-key-here',
 momoName: 'A83 Ventures',        // the name on your Mobile Money account
 momoNumber: '024 123 4567',      // where sellers send Boost/Featured payments
 supportWhatsApp: '024 123 4567', // optional, shown in the footer
-prices: { boost: 50, featured: 100 },  // cedis per week; change as you like
+prices: { boost: 50, featured: 100, seller: 100 },  // cedis; Seller plan is per month
 ```
 
 Save the file. The anon/publishable key is designed to be public, so it's safe on the website.
@@ -100,11 +101,21 @@ from a domain seller. Once bought, add it in the GitHub repository under
    that reference and click **Feature 7 days** or **Boost 7 days**.
 3. It switches off by itself after 7 days. Clicking again extends it by another 7 days.
 
+**Switching on the Seller plan**
+1. A free account can keep 5 ads at a time. When a seller tries to post a 6th, they're offered
+   the Seller plan (up to 30 ads) and shown your MoMo number and a reference like `A83-S-3F9K2D`.
+2. When the payment arrives, open **My ads → Admin → Seller plans**. Find the seller with that
+   reference and click **Switch on 30 days** (or **Add 30 days** to renew).
+3. If the plan ends and the seller has more than 5 ads, their 5 newest stay up and the rest
+   are paused (hidden from buyers) until they delete some or renew. Boosted and Featured ads
+   are never paused.
+
 **Moderating**
 In **Admin → All ads** you can search by title, seller or phone, and **Hide**, **Unhide**
 or **Delete** any ad. Hidden ads disappear from the site but the seller can still see them.
 
-**Built-in limits**: each seller can post up to 10 ads a day; photos are shrunk before upload
+**Built-in limits**: 5 ads at a time on a free account, 30 on the Seller plan; up to 10 new
+ads a day (30 on the Seller plan); photos are shrunk before upload
 and capped at 2 MB; sellers can't give themselves a paid plan.
 
 ## Good next steps
