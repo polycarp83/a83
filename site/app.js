@@ -68,7 +68,7 @@ const art = (cat, t) => `<svg viewBox="0 0 200 150" aria-hidden="true">${ART[cat
 
 /* ---------- Demo data (used only when the database isn't connected) ---------- */
 const DEMO_UID = 'demo-user';
-const demo = { rows: [], seller: { ends: 0, req: 0 } };
+const demo = { rows: [], seller: { ends: 0, req: 0 }, reports: [] };
 const demoLimit = () => demo.seller.ends > Date.now() ? SELLER_ADS : FREE_ADS;
 const SAMPLE_ROWS = [
   ['Handmade leather sneakers','fashion',450,'Greater Accra','Osu','featured','Stride Workshop','Stitched by hand from full-grain leather on a rubber sole. Sizes 38 to 46, made to order in about five days.',3],
@@ -126,7 +126,7 @@ const api = {
     if (error) throw error; return data;
   },
   async remove(id) {
-    if (!LIVE) { demo.rows = demo.rows.filter(x => x.id !== id); return; }
+    if (!LIVE) { demo.rows = demo.rows.filter(x => x.id !== id); demo.reports = demo.reports.filter(r => r.ad_id !== id); return; }
     const { error } = await sb.from('ads').delete().eq('id', id);
     if (error) throw error;
   },
@@ -135,6 +135,21 @@ const api = {
     const path = S.user.id + '/' + uuid() + '.jpg';
     const { error } = await sb.storage.from('ad-photos').upload(path, photo.blob, { contentType: 'image/jpeg', cacheControl: '31536000', upsert: false });
     if (error) throw error; return path;
+  },
+  async report(adId, reason, note) {
+    if (!LIVE) { demo.reports.push({ id: uuid(), ad_id: adId, reason, note, at: new Date().toISOString() }); return; }
+    const { error } = await sb.from('reports').insert({ ad_id: adId, reason, note }); // no .select(): visitors can't read reports
+    if (error) throw error;
+  },
+  async reports() {
+    if (!LIVE) return demo.reports.slice().reverse();
+    const { data, error } = await sb.from('reports').select('*').order('at', { ascending: false }).limit(1000);
+    if (error) throw error; return data || [];
+  },
+  async clearReports(adId) {
+    if (!LIVE) { demo.reports = demo.reports.filter(r => r.ad_id !== adId); return; }
+    const { error } = await sb.from('reports').delete().eq('ad_id', adId);
+    if (error) throw error;
   },
   async sellerPlan() {
     if (!LIVE) return { ends: demo.seller.ends, requested: !!demo.seller.req, limit: demoLimit() };
@@ -189,7 +204,7 @@ const where = a => [a.loc, a.region].filter(Boolean).join(', ');
 
 /* ---------- State ---------- */
 const SELLER0 = () => ({ ends: 0, requested: false, limit: FREE_ADS });
-const S = { ads: [], loading: true, error: '', q: '', cat: 'all', region: '', sort: 'promoted', user: null, admin: false, mine: [], seller: SELLER0(), admAds: [], admSellers: null, admView: 'req' };
+const S = { ads: [], loading: true, error: '', q: '', cat: 'all', region: '', sort: 'promoted', user: null, admin: false, mine: [], seller: SELLER0(), admAds: [], admSellers: null, admReports: null, admView: 'req' };
 let editing = null, fp = {}, cur = null, afterAuth = null, authMode = 'in';
 const myId = () => LIVE ? (S.user && S.user.id) : DEMO_UID;
 const findAd = id => [...S.ads, ...S.mine, ...S.admAds].find(x => x.id === id);
@@ -260,7 +275,8 @@ async function refreshAdmin() {
   if (!S.admin) return;
   await Promise.all([
     api.all().then(r => { S.admAds = r.map(fromRow); }, e => { console.error(e); toast('Couldn’t load the admin list.'); }),
-    api.adminSellers().then(r => { S.admSellers = r; }, e => { console.error(e); S.admSellers = S.admSellers || []; })
+    api.adminSellers().then(r => { S.admSellers = r; }, e => { console.error(e); S.admSellers = S.admSellers || []; }),
+    api.reports().then(r => { S.admReports = r; }, e => { console.error(e); S.admReports = S.admReports || []; })
   ]);
   renderAdmin();
 }
@@ -295,6 +311,7 @@ async function openAd(id, setHash = true) {
   <div class="adv">${picHTML(a)}<div class="info"><h2 id="adT">${esc(a.title)}</h2><div class="price">${esc(money(a))}</div><div class="meta">${esc([where(a), 'Posted ' + ago(a.created)].filter(Boolean).join(' · '))}</div>${a.desc ? `<p class="desc">${esc(a.desc)}</p>` : ''}
   <div class="seller"><p><span class="meta">Sold by</span><br><b>${esc(a.seller || 'Seller')}</b></p>${contact}</div>
   <p class="tip">Meet somewhere public and check the item before you pay. Never send Mobile Money for an item you haven’t seen.</p>
+  ${own ? '' : `<p class="rep" id="rp-box">${reportedIds().includes(a.id) ? 'You reported this ad. Thank you, A83 will check it.' : '<button type="button" class="link" id="rp">Report this ad</button>'}</p>`}
   <div class="acts"><a class="btn ghost sm" href="${esc('https://wa.me/?text=' + encodeURIComponent(a.title + ' on A83: ' + link))}" target="_blank" rel="noopener">Share on WhatsApp</a><button type="button" class="btn ghost sm" id="cl">Copy link</button></div>
   ${own ? `<div class="acts"><button type="button" class="btn ghost" data-act="edit" data-id="${esc(a.id)}">Edit ad</button><button type="button" class="btn ghost" data-act="del" data-id="${esc(a.id)}">Delete ad</button></div>` : ''}</div></div>`;
   if (setHash) { try { history.replaceState(null, '', '#ad-' + a.id); } catch (e) {} }
@@ -302,6 +319,31 @@ async function openAd(id, setHash = true) {
   if (!own && !a.sample) track('view', a.id);
 }
 function route() { const m = location.hash.match(/^#ad-([A-Za-z0-9-]{1,64})$/); if (m) openAd(m[1], false); }
+
+/* ---------- Reporting an ad ---------- */
+const REASONS = { scam: 'Looks like a scam or fraud', sold: 'Sold, or the seller doesn’t answer', wrong: 'Wrong price, photo or category', offensive: 'Offensive or not allowed', other: 'Something else' };
+const reportedIds = () => { const v = LS.get('a83-reported', []); return Array.isArray(v) ? v : []; };
+let repAd = null;
+function openReport(a) {
+  repAd = a; $('#rf').reset(); $('#r-err').textContent = '';
+  $('#r-ad').textContent = '“' + a.title + '”' + (a.seller ? ' by ' + a.seller : '');
+  $('#r-reasons').innerHTML = Object.entries(REASONS).map(([k, t]) => `<label><input type="radio" name="reason" value="${k}" required> ${esc(t)}</label>`).join('');
+  $('#dReport').showModal();
+}
+$('#rf').addEventListener('submit', async e => {
+  e.preventDefault();
+  const reason = (($('#rf').querySelector('[name=reason]:checked')) || {}).value;
+  if (!reason || !repAd) { $('#r-err').textContent = 'Choose what’s wrong with this ad.'; return; }
+  const go = $('#r-go'); go.disabled = true; go.textContent = 'Sending…';
+  try {
+    await api.report(repAd.id, reason, $('#r-note').value.trim().slice(0, 300));
+    LS.set('a83-reported', [...reportedIds(), repAd.id].slice(-200));
+    $('#dReport').close();
+    const box = $('#rp-box'); if (box && cur && cur.id === repAd.id) box.textContent = 'You reported this ad. Thank you, A83 will check it.';
+    toast('Thank you. A83 will check this ad.');
+  } catch (err) { console.error(err); $('#r-err').textContent = dbErr(err); }
+  finally { go.disabled = false; go.textContent = 'Send report'; }
+});
 
 /* ---------- Post / edit form ---------- */
 const pf = $('#pf');
@@ -540,6 +582,31 @@ function statsHTML() {
   <p class="meta">Last 7 days. Last 30 days: ${n(sum(30, 'v'))} visitors, ${n(sum(30, 'a'))} ad views, ${n(sum(30, 'c'))} taps. Each phone or computer counts once a day; your own visits as admin aren’t counted.</p>
   <div class="days">${days.slice(0, 14).map(x => `<div class="dr"><span>${esc(x.d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }))}</span><div class="dt"><i style="width:${(x.v / top * 100).toFixed(1)}%"></i></div><span>${n(x.v)} visitors · ${n(x.a)} views · ${n(x.c)} taps</span></div>`).join('')}</div>`;
 }
+function reportsHTML(q) {
+  if (!S.admReports) return '<div class="empty"><p>Loading reports…</p></div>';
+  const by = new Map();
+  for (const r of S.admReports) { const k = String(r.ad_id); if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
+  let list = [...by.entries()].map(([id, rs]) => ({ a: S.admAds.find(x => x.id === id), rs })).filter(x => x.a);
+  if (q) list = list.filter(x => [x.a.title, x.a.seller, x.a.phone, x.a.region, x.a.loc].join(' ').toLowerCase().includes(q));
+  if (!list.length) return `<div class="empty"><p>${q ? 'No reported ads match.' : 'No reports right now.'}</p></div>`;
+  list.sort((x, y) => y.rs.length - x.rs.length || Date.parse(y.rs[0].at) - Date.parse(x.rs[0].at));
+  return list.map(({ a, rs }) => {
+    const n = {}; rs.forEach(r => { n[r.reason] = (n[r.reason] || 0) + 1; });
+    const why = Object.keys(REASONS).filter(k => n[k]).map(k => `<span class="tag">${esc(REASONS[k])}${n[k] > 1 ? ' ×' + n[k] : ''}</span>`).join('');
+    const notes = rs.filter(r => r.note).slice(0, 3).map(r => `<li>“${esc(r.note)}” <span class="meta">· ${esc(ago(Date.parse(r.at)))}</span></li>`).join('');
+    return `<div class="r">${picHTML(a, 'th')}<div><h3>${esc(a.title)}</h3><div class="meta">${esc([a.seller, a.phone, where(a)].filter(Boolean).join(' · '))}</div>
+    <div class="tags"><span class="tag tw">${rs.length} ${rs.length === 1 ? 'report' : 'reports'}</span>${why}${a.hidden ? '<span class="tag tw">Hidden</span>' : ''}</div>${notes ? `<ul class="notes">${notes}</ul>` : ''}</div><div class="acts">
+    <button type="button" class="btn ghost sm" data-act="view" data-id="${esc(a.id)}">View</button>
+    <button type="button" class="btn sm" data-act="a-hide" data-id="${esc(a.id)}">${a.hidden ? 'Unhide' : 'Hide ad'}</button>
+    <button type="button" class="btn ghost sm" data-act="del" data-id="${esc(a.id)}">Delete ad</button>
+    <button type="button" class="btn ghost sm" data-ract="clear" data-id="${esc(a.id)}">Dismiss reports</button></div></div>`;
+  }).join('');
+}
+async function clearReports(b) {
+  b.disabled = true;
+  try { await api.clearReports(b.dataset.id); toast('Reports dismissed'); await refreshAdmin(); }
+  catch (err) { console.error(err); toast(dbErr(err)); b.disabled = false; }
+}
 function sellersHTML(q) {
   if (!S.admSellers) return '<div class="empty"><p>Loading sellers…</p></div>';
   let list = S.admSellers.map(r => ({ uid: String(r.user_id), email: String(r.email || ''), name: String(r.seller_name || ''), phone: String(r.phone || ''), ends: r.ends_at ? Date.parse(r.ends_at) : 0, req: !!r.requested_at, ads: +r.ads || 0 }));
@@ -568,7 +635,10 @@ function renderAdmin() {
   const sReq = (S.admSellers || []).filter(r => r.requested_at).length;
   document.querySelector('[data-view=sellers]').textContent = 'Seller plans' + (sReq ? ' (' + sReq + ' new)' : '');
   if (S.admView === 'stats') { $('#adm-list').innerHTML = statsHTML(); return; }
+  const nRep = new Set((S.admReports || []).map(r => String(r.ad_id))).size;
+  document.querySelector('[data-view=reports]').textContent = 'Reports' + (nRep ? ' (' + nRep + ')' : '');
   if (S.admView === 'sellers') { $('#adm-list').innerHTML = sellersHTML($('#adm-q').value.trim().toLowerCase()); return; }
+  if (S.admView === 'reports') { $('#adm-list').innerHTML = reportsHTML($('#adm-q').value.trim().toLowerCase()); return; }
   const q = $('#adm-q').value.trim().toLowerCase();
   let list = S.admAds;
   if (S.admView === 'req') list = list.filter(a => a.req);
@@ -646,7 +716,7 @@ async function setUser(u) {
   S.user = u || null;
   $('#acct').textContent = S.user ? 'My ads' : 'Sign in';
   if (!changed) return;
-  S.admin = false; S.mine = []; S.mineLoaded = false; S.seller = SELLER0(); S.admSellers = null; $('#m-admin').hidden = true;
+  S.admin = false; S.mine = []; S.mineLoaded = false; S.seller = SELLER0(); S.admSellers = null; S.admReports = null; $('#m-admin').hidden = true;
   if (!S.user) { if ($('#dMine').open) $('#dMine').close(); if ($('#dAdmin').open) $('#dAdmin').close(); return; }
   refreshMine();
   try { const { data } = await sb.rpc('is_admin'); S.admin = data === true; } catch (e) { S.admin = false; }
@@ -720,6 +790,8 @@ document.addEventListener('click', e => {
   if (el.closest('#retry')) { S.loading = true; render(); loadAds(); return; }
   if (el.closest('#cp') && cur) { copy(cur.phone, 'Number copied'); return; }
   if (el.closest('#cl') && cur) { copy(SITE + '#ad-' + cur.id, 'Link copied'); return; }
+  if (el.closest('#rp') && cur) { openReport(cur); return; }
+  const rc = el.closest('[data-ract]'); if (rc) { clearReports(rc); return; }
   if (el.closest('#sh-copy') && shareAd) { copy(SITE + '#ad-' + shareAd.id, 'Link copied. Paste it anywhere.'); return; }
   if (el.closest('#sh-more') && shareAd) { navigator.share({ title: shareAd.title + ' on A83', text: shareText(shareAd) }).catch(() => {}); return; }
 });

@@ -3,6 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Browser safety net: this page may only load code, styles, fonts and pictures from the
+     places listed here. If you ever move to a new Supabase project, put its address here too. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://tvuklbaopkevfdhllone.supabase.co; connect-src 'self' https://tvuklbaopkevfdhllone.supabase.co wss://tvuklbaopkevfdhllone.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <title>A83 · Ads across Ghana</title>
 <meta name="description" content="A83 is a marketplace for Ghana. Browse ads for products and services in cedis, contact sellers directly, or post your own ad for free.">
 <meta property="og:title" content="A83 · Ads across Ghana">
@@ -192,12 +196,25 @@
 <!-- Payment instructions for Boost, Featured and the Seller plan; also the ad-limit message -->
 <dialog id="dPay" aria-labelledby="payT"><div class="dlg narrow" id="payBody"></div></dialog>
 
+<!-- Report an ad -->
+<dialog id="dReport" aria-labelledby="repT">
+  <form id="rf" class="dlg narrow">
+    <div class="dh"><h2 id="repT">Report this ad</h2><button type="button" class="x" data-close aria-label="Close">×</button></div>
+    <p class="meta" id="r-ad"></p>
+    <fieldset><legend>What’s wrong?</legend><div class="reasons" id="r-reasons"></div></fieldset>
+    <label class="fld"><span>Tell us more (optional)</span><textarea id="r-note" rows="3" maxlength="300" placeholder="e.g. Asked me to send MoMo before seeing the item"></textarea></label>
+    <p class="err" id="r-err" role="alert"></p>
+    <button type="submit" class="btn" id="r-go">Send report</button>
+    <p class="small">Reports are anonymous: the seller isn’t told who sent it. A83 checks every report and removes ads that break the rules.</p>
+  </form>
+</dialog>
+
 <!-- Admin -->
 <dialog id="dAdmin" aria-labelledby="admT">
   <div class="dlg">
     <div class="dh"><h2 id="admT">Admin</h2><button type="button" class="x" data-close aria-label="Close">×</button></div>
     <div class="row sp">
-      <div class="chips" role="group" aria-label="Show"><button type="button" data-view="req" aria-pressed="true">Plan requests</button><button type="button" data-view="sellers" aria-pressed="false">Seller plans</button><button type="button" data-view="all" aria-pressed="false">All ads</button><button type="button" data-view="stats" aria-pressed="false">Visitors</button></div>
+      <div class="chips" role="group" aria-label="Show"><button type="button" data-view="req" aria-pressed="true">Plan requests</button><button type="button" data-view="reports" aria-pressed="false">Reports</button><button type="button" data-view="sellers" aria-pressed="false">Seller plans</button><button type="button" data-view="all" aria-pressed="false">All ads</button><button type="button" data-view="stats" aria-pressed="false">Visitors</button></div>
       <label class="sr" for="adm-q">Search all ads</label><input id="adm-q" type="search" placeholder="Search title, seller or phone">
     </div>
     <div id="adm-list" class="rows"></div>
@@ -207,7 +224,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="config.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous"></script>
 <script src="app.js"></script>
 </body>
 </html>

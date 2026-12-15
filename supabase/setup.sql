@@ -358,6 +358,63 @@ revoke execute on function public.visit_stats(int) from public, anon;
 grant execute on function public.visit_stats(int) to authenticated;
 
 
+-- ---------------------------------------------------------------------
+-- 7. Reports: buyers flag an ad (scam, sold, wrong details, offensive).
+--    Anonymous: no names, accounts or IP addresses are stored. Anyone
+--    can send a report; only admins can read or clear them, in the
+--    website's Admin panel (Reports). Reports never hide an ad by
+--    themselves: an admin decides.
+-- ---------------------------------------------------------------------
+create table if not exists public.reports (
+  id     uuid primary key default gen_random_uuid(),
+  ad_id  uuid not null references public.ads (id) on delete cascade,
+  reason text not null check (reason in ('scam','sold','wrong','offensive','other')),
+  note   text not null default '' check (char_length(note) <= 300),
+  at     timestamptz not null default now()
+);
+create index if not exists reports_ad_idx on public.reports (ad_id);
+alter table public.reports enable row level security;
+
+-- Visitors may only fill in the ad, the reason and a short note.
+revoke all on public.reports from anon, authenticated;
+grant insert (ad_id, reason, note) on public.reports to anon, authenticated;
+grant select, delete on public.reports to authenticated;
+
+drop policy if exists "Anyone can report an ad" on public.reports;
+create policy "Anyone can report an ad" on public.reports
+  for insert to anon, authenticated with check (true);
+
+drop policy if exists "Admins read reports" on public.reports;
+create policy "Admins read reports" on public.reports
+  for select to authenticated using (public.is_admin());
+
+drop policy if exists "Admins clear reports" on public.reports;
+create policy "Admins clear reports" on public.reports
+  for delete to authenticated using (public.is_admin());
+
+-- Flood guard: at most 20 reports are kept per ad and 300 an hour in
+-- total; extra ones are quietly dropped.
+create or replace function public.reports_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  new.at := now();
+  if (select count(*) from public.reports r where r.ad_id = new.ad_id) >= 20
+     or (select count(*) from public.reports r where r.at > now() - interval '1 hour') >= 300 then
+    return null;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists reports_guard on public.reports;
+create trigger reports_guard
+  before insert on public.reports
+  for each row execute function public.reports_guard();
+
 -- =====================================================================
 -- MAKE YOURSELF AN ADMIN
 -- 1. Create your account on the website first (Sign in → Create account).

@@ -50,6 +50,11 @@ prices: { boost: 50, featured: 100, seller: 100 },  // cedis; Seller plan is per
 
 Save the file. The anon/publishable key is designed to be public, so it's safe on the website.
 
+Then open `site/index.html` and, near the top, find the line starting with
+`<meta http-equiv="Content-Security-Policy"`. Replace the Supabase address in it
+(`tvuklbaopkevfdhllone.supabase.co`, three times) with yours. This line is a safety net that
+only lets the page talk to the places listed, so photos and sign-in stop working if it's wrong.
+
 ## Step 3: Tell Supabase your website address
 
 In Supabase open **Authentication → URL Configuration**:
@@ -113,6 +118,13 @@ from a domain seller. Once bought, add it in the GitHub repository under
 **Moderating**
 In **Admin → All ads** you can search by title, seller or phone, and **Hide**, **Unhide**
 or **Delete** any ad. Hidden ads disappear from the site but the seller can still see them.
+
+**Reports**
+Every ad has a **Report this ad** link. Buyers pick a reason (scam, sold, wrong details,
+offensive, something else) and can add a note. Reports are anonymous. Check
+**Admin → Reports** often: ads with the most reports come first. **Hide ad** removes it from
+the site, **Delete ad** removes it for good, and **Dismiss reports** clears reports you've
+checked. Reports never hide an ad on their own, so a rival seller can't take an ad down.
 
 **Built-in limits**: 5 ads at a time on a free account, 30 on the Seller plan; up to 10 new
 ads a day (30 on the Seller plan); photos are shrunk before upload
