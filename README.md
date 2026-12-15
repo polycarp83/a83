@@ -126,6 +126,19 @@ offensive, something else) and can add a note. Reports are anonymous. Check
 the site, **Delete ad** removes it for good, and **Dismiss reports** clears reports you've
 checked. Reports never hide an ad on their own, so a rival seller can't take an ad down.
 
+**Anti-bot check (Cloudflare Turnstile)**
+Stops bots from creating fake accounts or guessing passwords. Most people just see a small box
+with a green tick; a few are asked to tick it. It covers sign-in, sign-up and password reset.
+1. Create a free account at <https://dash.cloudflare.com>, open **Turnstile** → **Add widget**.
+   Name it `A83`, add the hostnames `www.a83market.com` and `a83market.com`, choose
+   **Managed**, and create it.
+2. Put the **Site Key** into `turnstileSiteKey` in `site/config.js` and publish. Wait until
+   the live site shows the check in the Sign in window.
+3. Then, in Supabase → **Authentication → Attack Protection**, turn on **Captcha protection**,
+   choose **Turnstile by Cloudflare**, paste the **Secret Key** and save. Never put the secret
+   key in the website files. Doing step 3 before step 2 would block every sign-in.
+To switch it off: turn it off in Supabase first, then empty `turnstileSiteKey`.
+
 **Built-in limits**: 5 ads at a time on a free account, 30 on the Seller plan; up to 10 new
 ads a day (30 on the Seller plan); photos are shrunk before upload
 and capped at 2 MB; sellers can't give themselves a paid plan.

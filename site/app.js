@@ -671,7 +671,36 @@ function openAuth(m, why) {
   setAuthMode(m || 'in');
   $('#a-why').hidden = !why; $('#a-why').textContent = why || '';
   if (!$('#dAuth').open) $('#dAuth').showModal();
+  showCaptcha();
 }
+
+/* Anti-bot check (Cloudflare Turnstile) on sign-in, sign-up and password reset.
+   Off until config.js has turnstileSiteKey; Supabase checks the answer once its
+   Bot and Abuse Protection is switched on with the matching secret key. */
+const CAP_KEY = String(CFG.turnstileSiteKey || '');
+let capId = null, capToken = '', capLoading = null;
+function loadCaptcha() {
+  if (window.turnstile) return Promise.resolve(true);
+  return capLoading || (capLoading = new Promise(res => {
+    const sc = document.createElement('script');
+    sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    sc.async = true; sc.onload = () => res(true); sc.onerror = () => { capLoading = null; res(false); };
+    document.head.appendChild(sc);
+  }));
+}
+async function showCaptcha() {
+  if (!CAP_KEY) return;
+  $('#a-cap').hidden = false;
+  if (capId !== null) { resetCaptcha(); return; }
+  if (!(await loadCaptcha()) || !window.turnstile) { $('#a-err').textContent = 'The security check couldn’t load. Check your internet, then close this window and try again.'; return; }
+  capId = window.turnstile.render('#a-cap', {
+    sitekey: CAP_KEY, theme: 'auto', size: 'flexible', language: 'en',
+    callback: t => { capToken = t; if (/security check/.test($('#a-err').textContent)) $('#a-err').textContent = ''; },
+    'expired-callback': () => { capToken = ''; },
+    'error-callback': () => { capToken = ''; }
+  });
+}
+function resetCaptcha() { capToken = ''; if (capId !== null && window.turnstile) { try { window.turnstile.reset(capId); } catch (e) {} } }
 const authErr = e => {
   const m = String((e && e.message) || '');
   if (/Invalid login credentials/i.test(m)) return 'Wrong email or password.';
@@ -680,30 +709,33 @@ const authErr = e => {
   if (/Password should|at least 6/i.test(m)) return 'Use a password of at least 6 characters.';
   if (/rate limit|too many|429/i.test(m)) return 'Too many tries. Please wait a few minutes and try again.';
   if (/Failed to fetch|network/i.test(m)) return 'No connection. Check your internet and try again.';
+  if (/captcha/i.test(m)) return 'The security check didn’t go through. Please wait for it to finish, then try again.';
   return m ? 'That didn’t work: ' + m : 'That didn’t work. Please try again.';
 };
 $('#af').addEventListener('submit', async e => {
   e.preventDefault();
   if (!LIVE) { $('#a-err').textContent = 'Accounts work once the database is connected (see README.md).'; return; }
   const email = $('#a-email').value.trim(), password = $('#a-pass').value, go = $('#a-go');
+  if (CAP_KEY && !capToken) { $('#a-err').textContent = 'Please wait a moment for the security check above to finish (tick its box if it asks), then try again.'; return; }
+  const captchaToken = capToken || undefined;
   $('#a-err').textContent = ''; $('#a-ok').textContent = ''; go.disabled = true;
   try {
     if (authMode === 'in') {
-      const { error } = await sb.auth.signInWithPassword({ email, password });
+      const { error } = await sb.auth.signInWithPassword({ email, password, options: { captchaToken } });
       if (error) throw error;
       $('#dAuth').close(); toast('Signed in');
     } else if (authMode === 'up') {
-      const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: SITE } });
+      const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: SITE, captchaToken } });
       if (error) throw error;
       if (data.session) { $('#dAuth').close(); toast('Welcome to A83'); }
       else { setAuthMode('in'); $('#a-ok').textContent = 'Almost done: we’ve sent a confirmation link to ' + email + '. Open it, then sign in here. Can’t find it? Check your Spam folder.'; }
     } else {
-      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: SITE });
+      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: SITE, captchaToken });
       if (error) throw error;
       $('#a-ok').textContent = 'If there’s an account for that email, a reset link is on its way.';
     }
   } catch (err) { $('#a-err').textContent = authErr(err); }
-  finally { go.disabled = false; }
+  finally { go.disabled = false; resetCaptcha(); } // each check can be used only once
 });
 $('#npf').addEventListener('submit', async e => {
   e.preventDefault();
