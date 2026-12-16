@@ -142,10 +142,11 @@ To switch it off: turn it off in Supabase first, then empty `turnstileSiteKey`.
 
 **Google, Bing and link previews**
 Every ad has its own page (`www.a83market.com/ad/…`) and so does every category
-(`www.a83market.com/category/fashion/`). GitHub checks for new, changed and deleted ads about
-every 15 minutes and updates the pages and `sitemap.xml` by itself. Links shared before an ad has
+(`www.a83market.com/category/fashion/`). GitHub checks for new, changed and deleted ads by
+itself, usually every 30 to 60 minutes, and updates the pages and `sitemap.xml`. Links shared before an ad has
 its page open the ad on the home page instead. Sellers' phone numbers are never written into these
 pages; they're loaded when a buyer opens the ad.
+- `site/google501bc032c9654203.html` proves to Google that the site is yours. Don't delete it.
 - To update the pages right now: GitHub → **Actions → Publish website → Run workflow**.
 - GitHub switches timed jobs off if nothing in the repository changes for 60 days, and emails you
   first. If that happens: **Actions → Publish website → Enable workflow**.

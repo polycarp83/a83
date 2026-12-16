@@ -1,6 +1,7 @@
 # Publishes the website to GitHub Pages: the site/ folder, plus one page per ad and
 # per category made by tools/build_pages.py. Runs on every push to main, and every
-# 15 minutes or so to pick up new, changed and deleted ads. The timed runs only
+# 30 to 60 minutes to pick up new, changed and deleted ads (the timer asks for every
+# 15, but GitHub runs it less often when it's busy). The timed runs only
 # publish when something is different from the live site.
 name: Publish website
 
