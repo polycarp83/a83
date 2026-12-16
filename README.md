@@ -12,6 +12,7 @@ time. Sellers can pay by Mobile Money for **Boost** or **Featured** (per ad, per
 |---|---|
 | `site/` | **The real website.** These are the files that go online. |
 | `site/config.js` | **The only file you edit**: database keys, your MoMo details, prices. |
+| `tools/build_pages.py` | Makes a page for every ad and category, for Google and link previews. GitHub runs it. |
 | `supabase/setup.sql` | Creates the database. You paste it into Supabase once. |
 | `prototype/` | The earlier one-page demo (also on your Claude link). Not needed to launch. |
 
@@ -138,6 +139,16 @@ with a green tick; a few are asked to tick it. It covers sign-in, sign-up and pa
    choose **Turnstile by Cloudflare**, paste the **Secret Key** and save. Never put the secret
    key in the website files. Doing step 3 before step 2 would block every sign-in.
 To switch it off: turn it off in Supabase first, then empty `turnstileSiteKey`.
+
+**Google, Bing and link previews**
+Every ad has its own page (`www.a83market.com/ad/…`) and so does every category
+(`www.a83market.com/category/fashion/`). GitHub checks for new, changed and deleted ads about
+every 15 minutes and updates the pages and `sitemap.xml` by itself. Links shared before an ad has
+its page open the ad on the home page instead. Sellers' phone numbers are never written into these
+pages; they're loaded when a buyer opens the ad.
+- To update the pages right now: GitHub → **Actions → Publish website → Run workflow**.
+- GitHub switches timed jobs off if nothing in the repository changes for 60 days, and emails you
+  first. If that happens: **Actions → Publish website → Enable workflow**.
 
 **Built-in limits**: 5 ads at a time on a free account, 30 on the Seller plan; up to 10 new
 ads a day (30 on the Seller plan); photos are shrunk before upload

@@ -202,6 +202,17 @@ const fromRow = r => {
 };
 const where = a => [a.loc, a.region].filter(Boolean).join(', ');
 
+/* ---------- Ad pages ---------- */
+/* Every ad also has its own page at /ad/<id>/ for Google and link previews, made by
+   tools/build_pages.py a little while after it's posted. Until then, share the #ad- link. */
+let pages = new Set();
+async function loadPages() {
+  if (!LIVE) return;
+  try { const r = await fetch('/pages.json', { cache: 'no-cache' }); if (r.ok) pages = new Set((await r.json()).ads); } catch (e) { /* older links still work */ }
+}
+const adLink = a => pages.has(a.id) ? location.origin + '/ad/' + a.id + '/' : SITE + '#ad-' + a.id;
+const adHref = a => LIVE ? '/ad/' + a.id + '/' : '#ad-' + a.id;
+
 /* ---------- State ---------- */
 const SELLER0 = () => ({ ends: 0, requested: false, limit: FREE_ADS });
 const S = { ads: [], loading: true, error: '', q: '', cat: 'all', region: '', sort: 'promoted', user: null, admin: false, mine: [], seller: SELLER0(), admAds: [], admSellers: null, admReports: null, admView: 'req' };
@@ -213,7 +224,7 @@ const findAd = id => [...S.ads, ...S.mine, ...S.admAds].find(x => x.id === id);
 const picHTML = (a, cls) => { const t = tone(a.id); return `<div class="pic${cls ? ' ' + cls : ''}" style="background:${t.bg}">${a.photo ? `<img src="${esc(a.photo)}" alt="" loading="lazy">` : art(a.cat, t)}</div>`; };
 const tagHTML = a => a.plan === 'featured' ? '<span class="tag tf">Featured</span>' : a.plan === 'boost' ? '<span class="tag tb">Boosted</span>' : '';
 const tagsRow = a => tagHTML(a) ? `<div class="tags">${tagHTML(a)}</div>` : '';
-const card = a => `<article class="card">${picHTML(a)}<div class="body">${tagsRow(a)}<h3><button type="button" class="open" data-id="${esc(a.id)}">${esc(a.title)}</button></h3><div class="price">${esc(money(a))}</div><div class="meta">${esc(where(a) || catOf(a.cat).name)} · ${esc(ago(a.created))}</div></div></article>`;
+const card = a => `<article class="card">${picHTML(a)}<div class="body">${tagsRow(a)}<h3><a class="open" href="${esc(adHref(a))}" data-id="${esc(a.id)}">${esc(a.title)}</a></h3><div class="price">${esc(money(a))}</div><div class="meta">${esc(where(a) || catOf(a.cat).name)} · ${esc(ago(a.created))}</div></div></article>`;
 
 function filtered() {
   const q = S.q.trim().toLowerCase();
@@ -249,7 +260,7 @@ function renderFeat() {
   if (!f.length) f = S.ads.slice();
   f = f.sort((a, b) => b.created - a.created).slice(0, 8);
   rail.innerHTML = f.length
-    ? f.map(a => `<article class="slide">${picHTML(a)}<div class="body">${tagsRow(a)}<h3><button type="button" class="open" data-id="${esc(a.id)}">${esc(a.title)}</button></h3><div class="row sp"><span class="price">${esc(money(a))}</span><span class="meta">${esc(where(a))}</span></div></div></article>`).join('')
+    ? f.map(a => `<article class="slide">${picHTML(a)}<div class="body">${tagsRow(a)}<h3><a class="open" href="${esc(adHref(a))}" data-id="${esc(a.id)}">${esc(a.title)}</a></h3><div class="row sp"><span class="price">${esc(money(a))}</span><span class="meta">${esc(where(a))}</span></div></div></article>`).join('')
     : `<div class="promo"><h3>${S.loading ? 'Loading…' : 'Your product could be here'}</h3>${S.loading ? '' : `<p>Featured ads sit at the top of A83’s home page for ${DAYS} days.</p><button type="button" class="btn" data-post data-plan="featured">Feature your ad</button>`}</div>`;
   fPos();
 }
@@ -297,13 +308,13 @@ function trackVisit() {
 }
 
 /* ---------- Ad details ---------- */
-function clearHash() { if (/^#ad-/.test(location.hash)) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} } }
+function clearHash() { if (/^#(ad|report)-/.test(location.hash)) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} } }
 async function openAd(id, setHash = true) {
   let a = findAd(id);
   if (!a) { try { const r = await api.one(id); if (r) a = fromRow(r); } catch (e) { console.error(e); } }
   if (!a) { clearHash(); toast('That ad isn’t available any more.'); return; }
   cur = a;
-  const own = a.uid === myId(), link = SITE + '#ad-' + a.id, wa = waDigits(a.phone);
+  const own = a.uid === myId(), link = adLink(a), wa = waDigits(a.phone);
   const contact = a.sample
     ? '<p>This is an example listing, so there’s no real seller to contact.</p>'
     : `<p class="big">${esc(a.phone)}</p><div class="acts">${wa.length >= 9 ? `<a class="btn" href="${esc('https://wa.me/' + wa + '?text=' + encodeURIComponent('Hi, I saw your ad “' + a.title + '” on A83: ' + link))}" target="_blank" rel="noopener">WhatsApp</a>` : ''}<a class="btn ghost" href="${esc('tel:' + a.phone.replace(/[^\d+]/g, ''))}">Call</a><button type="button" class="btn ghost" id="cp">Copy number</button></div>${a.email ? `<p>Email: <a href="${esc('mailto:' + a.email)}">${esc(a.email)}</a></p>` : ''}`;
@@ -316,9 +327,16 @@ async function openAd(id, setHash = true) {
   ${own ? `<div class="acts"><button type="button" class="btn ghost" data-act="edit" data-id="${esc(a.id)}">Edit ad</button><button type="button" class="btn ghost" data-act="del" data-id="${esc(a.id)}">Delete ad</button></div>` : ''}</div></div>`;
   if (setHash) { try { history.replaceState(null, '', '#ad-' + a.id); } catch (e) {} }
   if (!$('#dAd').open) $('#dAd').showModal();
-  if (!own && !a.sample) track('view', a.id);
+  if (!own && !a.sample && !seenOnPage(a.id)) track('view', a.id);
 }
-function route() { const m = location.hash.match(/^#ad-([A-Za-z0-9-]{1,64})$/); if (m) openAd(m[1], false); }
+// Already counted when they came from the ad's own page (page.js)
+const seenOnPage = id => { try { return sessionStorage.getItem('a83-v-' + id) === 'true'; } catch (e) { return false; } };
+async function route() {
+  if (location.hash === '#post') { history.replaceState(null, '', location.pathname); needAccount(() => startPost(), 'Sign in or create a free account to post your ad.'); return; }
+  const m = location.hash.match(/^#(ad|report)-([A-Za-z0-9-]{1,64})$/); if (!m) return;
+  cur = null; await openAd(m[2], false);
+  if (m[1] === 'report' && cur && $('#rp')) openReport(cur);
+}
 
 /* ---------- Reporting an ad ---------- */
 const REASONS = { scam: 'Looks like a scam or fraud', sold: 'Sold, or the seller doesn’t answer', wrong: 'Wrong price, photo or category', offensive: 'Offensive or not allowed', other: 'Something else' };
@@ -453,9 +471,10 @@ $('#f-photo').addEventListener('change', async e => {
 
 /* ---------- Sharing an ad (shown right after posting, and from My ads) ---------- */
 let shareAd = null, shareNext = null;
-const shareText = a => `For sale on A83: ${a.title} – ${money(a)}${where(a) ? ' (' + where(a) + ')' : ''}. See photos and contact me here: ${SITE}#ad-${a.id}`;
-function openShare(a, fresh = true) {
+const shareText = a => `For sale on A83: ${a.title} – ${money(a)}${where(a) ? ' (' + where(a) + ')' : ''}. See photos and contact me here: ${adLink(a)}`;
+async function openShare(a, fresh = true) {
   shareAd = a;
+  if (!pages.has(a.id)) await Promise.race([loadPages(), new Promise(r => setTimeout(r, 1500))]);
   $('#shareBody').innerHTML = `<div class="dh"><h2 id="shareT">${fresh ? 'Your ad is live' : 'Share your ad'}</h2><button type="button" class="x" data-close aria-label="Close">×</button></div>
   <div class="shr">${picHTML(a, 'th')}<div><h3>${esc(a.title)}</h3><div class="price">${esc(money(a))}</div><div class="meta">${esc(where(a))}</div></div></div>
   <p>${fresh ? 'Now get it seen. ' : ''}Every share brings buyers to your ad. Post it on your <b>WhatsApp Status</b> and in your groups.</p>
@@ -465,6 +484,7 @@ function openShare(a, fresh = true) {
     <button type="button" class="btn ghost" id="sh-copy">Copy link</button>
   </div>
   <p class="tip">For your Status: tap Share on WhatsApp, then choose <b>My status</b> at the top of the list.</p>
+  ${LIVE && a.photo && !pages.has(a.id) ? '<p class="tip">Share it again in about an hour from <b>My ads</b>, and the link will show your own photo.</p>' : ''}
   <button type="button" class="link" data-close>${fresh ? 'Done, take me to the ads' : 'Close'}</button>`;
   $('#dShare').showModal();
 }
@@ -774,12 +794,15 @@ async function setUser(u) {
   const changed = (u && u.id) !== (S.user && S.user.id);
   S.user = u || null;
   $('#acct').textContent = S.user ? 'My ads' : 'Sign in';
+  if (!S.user) LS.set('a83-me', {}); // page.js reads this, so ad pages don't count a seller's own ads or an admin's visits
   if (!changed) return;
   S.admin = false; S.mine = []; S.mineLoaded = false; S.seller = SELLER0(); S.admSellers = null; S.admReports = null; $('#m-admin').hidden = true;
+  if (S.user) LS.set('a83-me', { id: S.user.id });
   if (!S.user) { if ($('#dMine').open) $('#dMine').close(); if ($('#dAdmin').open) $('#dAdmin').close(); return; }
   refreshMine();
   try { const { data } = await sb.rpc('is_admin'); S.admin = data === true; } catch (e) { S.admin = false; }
   $('#m-admin').hidden = !S.admin;
+  if (S.admin) LS.set('a83-me', { id: S.user.id, admin: true });
   if (afterAuth) { const f = afterAuth; afterAuth = null; f(); }
 }
 
@@ -832,7 +855,7 @@ document.addEventListener('click', e => {
   const el = e.target;
   if (el.tagName === 'DIALOG') { el.close(); return; }
   if (cur && el.closest('#adBody .seller a, #cp') && cur.uid !== myId()) track('contact', cur.id);
-  const o = el.closest('.open'); if (o) { openAd(o.dataset.id); return; }
+  const o = el.closest('.open'); if (o) { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); openAd(o.dataset.id); return; } // Ctrl/Cmd-click opens the ad's page in a new tab
   const p = el.closest('[data-post]'); if (p) { const plan = p.dataset.plan; if ($('#dPay').open) $('#dPay').close(); needAccount(() => startPost(plan), 'Sign in or create a free account to post your ad.'); return; }
   if (el.closest('[data-seller]')) { needAccount(sellerFlow, 'Sign in or create a free account to get the Seller plan.'); return; }
   if (el.closest('[data-mine]')) { if ($('#dPay').open) $('#dPay').close(); openMine(); return; }
@@ -848,10 +871,10 @@ document.addEventListener('click', e => {
   if (el.closest('#clr')) { S.q = ''; S.cat = 'all'; S.region = ''; $('#find').value = $('#hq').value = ''; $('#freg').value = $('#hr').value = ''; renderGrid(); return; }
   if (el.closest('#retry')) { S.loading = true; render(); loadAds(); return; }
   if (el.closest('#cp') && cur) { copy(cur.phone, 'Number copied'); return; }
-  if (el.closest('#cl') && cur) { copy(SITE + '#ad-' + cur.id, 'Link copied'); return; }
+  if (el.closest('#cl') && cur) { copy(adLink(cur), 'Link copied'); return; }
   if (el.closest('#rp') && cur) { openReport(cur); return; }
   const rc = el.closest('[data-ract]'); if (rc) { clearReports(rc); return; }
-  if (el.closest('#sh-copy') && shareAd) { copy(SITE + '#ad-' + shareAd.id, 'Link copied. Paste it anywhere.'); return; }
+  if (el.closest('#sh-copy') && shareAd) { copy(adLink(shareAd), 'Link copied. Paste it anywhere.'); return; }
   if (el.closest('#sh-more') && shareAd) { navigator.share({ title: shareAd.title + ' on A83', text: shareText(shareAd) }).catch(() => {}); return; }
 });
 $('#dAd').addEventListener('close', clearHash);
@@ -891,11 +914,14 @@ async function start() {
     S.admin = true; $('#acct').textContent = 'My ads';
   }
   render();
+  loadPages();
   await loadAds();
-  route();
+  const wantsPost = LIVE && location.hash === '#post';
+  if (!wantsPost) route();
   if (LIVE) {
     const { data } = await sb.auth.getSession();
     await setUser(data && data.session ? data.session.user : null);
+    if (wantsPost) route(); // after the sign-in check, so signed-in sellers go straight to the form
     trackVisit(); // after sign-in check, so the admin's own visits aren't counted
     sb.auth.onAuthStateChange((ev, session) => {
       setTimeout(() => {

@@ -1,9 +1,14 @@
-# Publishes the site/ folder to GitHub Pages on every push to main.
+# Publishes the website to GitHub Pages: the site/ folder, plus one page per ad and
+# per category made by tools/build_pages.py. Runs on every push to main, and every
+# 15 minutes or so to pick up new, changed and deleted ads. The timed runs only
+# publish when something is different from the live site.
 name: Publish website
 
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -13,7 +18,7 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   # Two jobs, as in GitHub's own Pages starter: the upload finishes in
@@ -21,15 +26,34 @@ jobs:
   # failed with "No artifacts named github-pages".
   build:
     runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.check.outputs.publish }}
     steps:
       - uses: actions/checkout@v7
+      - name: Make the ad and category pages
+        run: python3 tools/build_pages.py site _site
+      - name: Is anything new?
+        id: check
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          new=$(python3 -c "import json; print(json.load(open('_site/pages.json'))['version'])")
+          live=$(curl -sf --max-time 20 "https://www.a83market.com/pages.json?t=$(date +%s)" | python3 -c "import json,sys; print(json.load(sys.stdin)['version'])" 2>/dev/null || echo unknown)
+          if [ "$EVENT" = schedule ] && [ "$new" = "$live" ]; then
+            echo "publish=no" >> "$GITHUB_OUTPUT"; echo "Nothing new to publish."
+          else
+            echo "publish=yes" >> "$GITHUB_OUTPUT"; echo "Publishing $new (live now: $live)"
+          fi
       - uses: actions/configure-pages@v6
+        if: steps.check.outputs.publish == 'yes'
       - uses: actions/upload-pages-artifact@v5
+        if: steps.check.outputs.publish == 'yes'
         with:
-          path: site
+          path: _site
 
   deploy:
     needs: build
+    if: needs.build.outputs.publish == 'yes'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
